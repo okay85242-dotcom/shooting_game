@@ -8,6 +8,7 @@ SCREEN_WIDTH = 800
 SCREEN_HEIGHT = 600
 
 SOLDIER_SPEED = 20
+BULLET_SPEED = 10
 
 
 class Soldier(pygame.sprite.Sprite):
@@ -59,29 +60,25 @@ class Background(pygame.sprite.Sprite):
         self.rect = self.image.get_rect()
         self.rect.topleft = (x, y)
 
-
-class Bullet1(pygame.sprite.Sprite):
-    def __init__(self, x, y):
+class Bullet(pygame.sprite.Sprite):
+    def __init__(self, x, y, angle):
         super().__init__()
 
         self.image = pygame.image.load('serene/bullet1.png')
-        self.scale = pygame.transform.scale(self.image, (50, 50))
-        self.image = self.scale
+        self.image = pygame.transform.scale(self.image, (20, 20))
 
-        self.rect = self.image.get_rect()
-        self.rect.topleft = (x, y)
+        self.rect = self.image.get_rect(center =(x,y))
 
+        self.dx = math.cos(math.radians(angle)) * BULLET_SPEED
+        self.dy = math.sin(math.radians(angle)) * BULLET_SPEED
 
-class Bullet2(pygame.sprite.Sprite):
-    def __init__(self, x, y):
-        super().__init__()
+    def update(self):
+        self.rect.x += self.dx
+        self.rect.y += self.dy
 
-        self.image = pygame.image.load('serene/bullet2.png')
-        self.scale = pygame.transform.scale(self.image, (50, 50))
-        self.image = self.scale
+        if not pygame.display.get_surface().get_rect().colliderect(self.rect):
+            self.kill
 
-        self.rect = self.image.get_rect()
-        self.rect.topleft = (x, y)
 
 
 class GameLoop:
@@ -104,12 +101,7 @@ class GameLoop:
         self.all_sprites = pygame.sprite.Group()
         self.all_sprites.add(self.soldier)
         self.all_sprites.add(self.enemy)
-
-        self.bullet1 = Bullet1(23, 23)
-        self.bullet2 = Bullet2(23, 23)
-
-        self.bullets = set()
-
+        self.bullets = pygame.sprite.Group()
         self.run = True
         self.main_loop()
         self.quit()
@@ -136,11 +128,26 @@ class GameLoop:
         if self.enemy.rect.left < 0:
             self.enemy.rect.left = 0
 
+    def shoot(self):
+        bullet = Bullet(
+            self.soldier.rect.centerx,
+            self.soldier.rect.centery,
+            self.soldier.angle
+        )
+        self.bullets.add(bullet)
+        self.all_sprites.add(bullet)
+        
     def check_collision(self):
         if pygame.sprite.collide_rect(
                 self.soldier, self.enemy):
             print("Collision detected!")
 
+    def check_bullet_collision(self):
+        for bullet in self.bullets:
+            if pygame.sprite.collide_rect(bullet, self.enemy):
+                bullet.kill()
+                self.enemy.kill()
+                print("Enemy killed!")
     def render(self):
         self.screen.fill((0, 0, 0))
         self.all_sprites.draw(self.screen)
@@ -166,6 +173,8 @@ class GameLoop:
                     if event.button == 1:
                         if self.soldier.rect.collidepoint(event.pos):
                             self.dragging = True
+                        else:
+                            self.shoot()
 
                 if event.type == pygame.MOUSEBUTTONUP:
                     if event.button == 1:
@@ -194,7 +203,8 @@ class GameLoop:
             self.move(pygame.key.get_pressed())
 
             self.soldier.update()
-
+            self.bullets.update()
+            self.check_bullet_collision()
             self.render()
 
             self.clock.tick(60)
