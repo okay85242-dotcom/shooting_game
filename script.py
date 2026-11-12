@@ -1,7 +1,7 @@
 import pygame
+import math
 
 from pathlib import Path
-
 from enum import Enum
 
 SCREEN_WIDTH = 800
@@ -9,44 +9,80 @@ SCREEN_HEIGHT = 600
 
 SOLDIER_SPEED = 20
 
-BASE_PATH = Path("serene")
-
-# magic number -> if you just use a literal number 
-
-class Direction(Enum):
-    LEFT = 1
-    RIGHT = 2
-    UP = 3
-    DOWN = 4    
-
 
 class Soldier(pygame.sprite.Sprite):
     def __init__(self, x, y):
         super().__init__()
-        self.image = pygame.image.load(BASE_PATH / 'soldier.png').convert_alpha()
+
+        self.image = pygame.image.load('serene/soldier.png')
         self.scale = pygame.transform.scale(self.image, (50, 50))
         self.image = self.scale
+
         self.rect = self.image.get_rect()
         self.rect.topleft = (x, y)
-
-        self.dir = Direction.DOWN
-        self.img_dict = {
-            Direction.LEFT: pygame.image.load(BASE_PATH / 'soldier_left.png').convert_alpha(),
-            Direction.RIGHT: pygame.image.load(BASE_PATH / 'soldier_right.png').convert_alpha(),
-            Direction.UP: pygame.image.load(BASE_PATH / 'soldier_up.png').convert_alpha(),      
-        }
+        self.angle = 0
 
     def preprocess_images(self):
         pass
 
+    def update(self):
+        center = self.rect.center
+
+        self.image = pygame.transform.rotate(
+            self.scale,
+            -self.angle
+        )
+
+        self.rect = self.image.get_rect(center=center)
+
+
 class Enemy(pygame.sprite.Sprite):
     def __init__(self, x, y):
         super().__init__()
-        self.image = pygame.image.load(BASE_PATH / 'enemy.png').convert_alpha()
+
+        self.image = pygame.image.load('serene/enemy.png')
         self.scale = pygame.transform.scale(self.image, (50, 50))
         self.image = self.scale
+
         self.rect = self.image.get_rect()
         self.rect.topleft = (x, y)
+
+
+class Background(pygame.sprite.Sprite):
+    def __init__(self, x, y):
+        super().__init__()
+
+        self.image = pygame.image.load('serene/Background.png')
+        self.scale = pygame.transform.scale(self.image, (50, 50))
+        self.image = self.scale
+
+        self.rect = self.image.get_rect()
+        self.rect.topleft = (x, y)
+
+
+class Bullet1(pygame.sprite.Sprite):
+    def __init__(self, x, y):
+        super().__init__()
+
+        self.image = pygame.image.load('serene/bullet1.png')
+        self.scale = pygame.transform.scale(self.image, (50, 50))
+        self.image = self.scale
+
+        self.rect = self.image.get_rect()
+        self.rect.topleft = (x, y)
+
+
+class Bullet2(pygame.sprite.Sprite):
+    def __init__(self, x, y):
+        super().__init__()
+
+        self.image = pygame.image.load('serene/bullet2.png')
+        self.scale = pygame.transform.scale(self.image, (50, 50))
+        self.image = self.scale
+
+        self.rect = self.image.get_rect()
+        self.rect.topleft = (x, y)
+
 
 class GameLoop:
     def __init__(self):
@@ -58,11 +94,21 @@ class GameLoop:
         self.clock = pygame.time.Clock()
 
         self.soldier = Soldier(333, 333)
+
+        self.dragging = False
+        self.target_x = self.soldier.rect.centerx
+        self.target_y = self.soldier.rect.centery
+
         self.enemy = Enemy(233, 233)
 
         self.all_sprites = pygame.sprite.Group()
         self.all_sprites.add(self.soldier)
         self.all_sprites.add(self.enemy)
+
+        self.bullet1 = Bullet1(23, 23)
+        self.bullet2 = Bullet2(23, 23)
+
+        self.bullets = set()
 
         self.run = True
         self.main_loop()
@@ -91,26 +137,64 @@ class GameLoop:
             self.enemy.rect.left = 0
 
     def check_collision(self):
-        if pygame.sprite.collide_rect(self.soldier, self.enemy):
+        if pygame.sprite.collide_rect(
+                self.soldier, self.enemy):
             print("Collision detected!")
 
-    def render(self):        
+    def render(self):
         self.screen.fill((0, 0, 0))
         self.all_sprites.draw(self.screen)
         pygame.display.update()
+
+    def move_soldier_mouse(self):
+        if self.dragging:
+            dx = self.target_x - self.soldier.rect.centerx
+            dy = self.target_y - self.soldier.rect.centery
+
+            self.soldier.rect.centerx += dx * 0.1
+            self.soldier.rect.centery += dy * 0.1
 
     def main_loop(self):
         while self.run:
 
             for event in pygame.event.get():
+
                 if event.type == pygame.QUIT:
                     self.run = False
 
-            keys = pygame.key.get_pressed()
+                if event.type == pygame.MOUSEBUTTONDOWN:
+                    if event.button == 1:
+                        if self.soldier.rect.collidepoint(event.pos):
+                            self.dragging = True
 
-            self.move(keys)
+                if event.type == pygame.MOUSEBUTTONUP:
+                    if event.button == 1:
+                        self.dragging = False
+
+                if event.type == pygame.MOUSEMOTION:
+                    self.target_x, self.target_y = event.pos
+
+                    print("Event pos:", event.pos)
+
+                    del_x = self.target_x - self.soldier.rect.centerx
+                    del_y = self.target_y - self.soldier.rect.centery
+
+                    angle = math.degrees(
+                        math.atan2(del_y, del_x)
+                    )
+
+                    self.soldier.angle = angle
+
+                    print("Angle:", angle)
+
+            self.move_soldier_mouse()
             self.move_enemy()
             self.check_collision()
+
+            self.move(pygame.key.get_pressed())
+
+            self.soldier.update()
+
             self.render()
 
             self.clock.tick(60)
@@ -121,5 +205,3 @@ class GameLoop:
 
 if __name__ == "__main__":
     game = GameLoop()
-    print(id(game))
-
