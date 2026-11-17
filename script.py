@@ -97,11 +97,6 @@ class Enemy(MyBoundedBaseSprite):
         self.update_bbox()
 
 
-def shooting(self, bullet_x, bullet_y, angle):
-    bullet = Bullet(bullet_x, bullet_y, angle)
-    return bullet
-
-
 # ================= ENEMY BULLET =================
 
 class EnemyBullet(MyBoundedBaseSprite):
@@ -360,6 +355,14 @@ class GameLoop:
 
         if keys[pygame.K_DOWN]:
             self.soldier.rect.y += SOLDIER_SPEED
+
+    
+    # ================ BULLET CREATION ==================
+    
+    def shooting(self, bullet_x, bullet_y, angle):
+        bullet = Bullet(bullet_x, bullet_y, angle)
+        return bullet
+
 
     # ================= PLAYER SHOOTING =================
 
