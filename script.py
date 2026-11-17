@@ -500,7 +500,8 @@ class GameLoop:
                     self.soldier.angle = angle
 
             self.move_soldier_mouse()
-
+            #Generate the enemies
+            self.enemy_generation()
             # Update enemies
             self.enemies.update()
             self.enemy_shoot()
