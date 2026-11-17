@@ -17,7 +17,34 @@ ENEMY_COUNT = 15
 
 # ================= SOLDIER =================
 
-class Soldier(pygame.sprite.Sprite):
+
+class MyBoundedBaseSprite(pygame.sprite.Sprite):
+    def __init__(self):
+        super().__init__()
+
+
+    def update_bbox(self):
+        # Bounce from left and right walls
+        if self.rect.right >= SCREEN_WIDTH:
+            self.rect.right = SCREEN_WIDTH
+            self.dx = -abs(self.dx)
+
+        if self.rect.left <= 0:
+            self.rect.left = 0
+            self.dx = abs(self.dx)
+
+        # Bounce from top and bottom walls
+        if self.rect.bottom >= SCREEN_HEIGHT:
+            self.rect.bottom = SCREEN_HEIGHT
+            self.dy = -abs(self.dy)
+
+        if self.rect.top <= 0:
+            self.rect.top = 0
+            self.dy = abs(self.dy)
+
+
+    
+class Soldier(MyBoundedBaseSprite):
     def __init__(self, x, y):
         super().__init__()
 
@@ -40,32 +67,14 @@ class Soldier(pygame.sprite.Sprite):
             90 - self.angle
         )
 
-        self.rect = self.image.get_rect(center=center)
-        self.rect.x += self.dx
-        self.rect.y += self.dy
+        self.update_bbox()
 
-        # Bounce from left and right walls
-        if self.rect.right >= SCREEN_WIDTH:
-            self.rect.right = SCREEN_WIDTH
-            self.dx = -abs(self.dx)
-
-        if self.rect.left <= 0:
-            self.rect.left = 0
-            self.dx = abs(self.dx)
-
-        # Bounce from top and bottom walls
-        if self.rect.bottom >= SCREEN_HEIGHT:
-            self.rect.bottom = SCREEN_HEIGHT
-            self.dy = -abs(self.dy)
-
-        if self.rect.top <= 0:
-            self.rect.top = 0
-            self.dy = abs(self.dy)
+  
 
 
 # ================= ENEMY =================
 
-class Enemy(pygame.sprite.Sprite):
+class Enemy(MyBoundedBaseSprite):
     def __init__(self, x, y):
         super().__init__()
 
@@ -82,33 +91,20 @@ class Enemy(pygame.sprite.Sprite):
 
         self.shoot_timer = random.randint(60, 180)
 
-    def update(self):
-
         self.rect.x += self.dx
         self.rect.y += self.dy
 
-        # Bounce from left and right walls
-        if self.rect.right >= SCREEN_WIDTH:
-            self.rect.right = SCREEN_WIDTH
-            self.dx = -abs(self.dx)
+        self.update_bbox()
 
-        if self.rect.left <= 0:
-            self.rect.left = 0
-            self.dx = abs(self.dx)
 
-        # Bounce from top and bottom walls
-        if self.rect.bottom >= SCREEN_HEIGHT:
-            self.rect.bottom = SCREEN_HEIGHT
-            self.dy = -abs(self.dy)
-
-        if self.rect.top <= 0:
-            self.rect.top = 0
-            self.dy = abs(self.dy)
+def shooting(self, bullet_x, bullet_y, angle):
+    bullet = Bullet(bullet_x, bullet_y, angle)
+    return bullet
 
 
 # ================= ENEMY BULLET =================
 
-class EnemyBullet(pygame.sprite.Sprite):
+class EnemyBullet(MyBoundedBaseSprite):
     def __init__(self, x, y, angle):
         super().__init__()
 
@@ -131,7 +127,7 @@ class EnemyBullet(pygame.sprite.Sprite):
 
 # ================= BACKGROUND =================
 
-class Background(pygame.sprite.Sprite):
+class Background(MyBoundedBaseSprite):
     def __init__(self):
         super().__init__()
 
@@ -147,7 +143,7 @@ class Background(pygame.sprite.Sprite):
 
 # ================= HEALTH BAR =================
 
-class HealthBar:
+class HealthBar(MyBoundedBaseSprite):
     def __init__(self):
         self.x = SCREEN_WIDTH - 250
         self.y = 30
@@ -214,11 +210,11 @@ class HealthBar:
 
 # ================= PLAYER BULLET =================
 
-class Bullet(pygame.sprite.Sprite):
+class Bullet(MyBoundedBaseSprite):
     def __init__(self, x, y, angle):
         super().__init__()
 
-        self.image = pygame.image.load('serene/bullet1.png')
+        self.image = pygame.image.load('serene/bullet2.png')
         self.image = pygame.transform.scale(self.image, (20, 20))
 
         self.rect = self.image.get_rect(center=(x, y))
@@ -232,8 +228,7 @@ class Bullet(pygame.sprite.Sprite):
         self.rect.y += self.dy
 
         if not pygame.display.get_surface().get_rect().colliderect(self.rect):
-            self.kill()
-
+            self.kill()        
 
 # ================= GAME LOOP =================
 
@@ -248,7 +243,7 @@ class GameLoop:
 
         self.clock = pygame.time.Clock()
 
-        self.soldier = Soldier(333, 333)
+        self.soldier = Soldier(500, 1000)
         self.background = Background()
 
         # Initialize fixed health bar
@@ -265,6 +260,9 @@ class GameLoop:
         # Create enemy group
         self.enemies = pygame.sprite.Group()
 
+    # ================ ENEMY GENERATION =================
+
+    def enemy_generation(self):
         # Generate random enemy positions
         for i in range(ENEMY_COUNT):
 
@@ -336,7 +334,7 @@ class GameLoop:
                     + direction.y * muzzle_direction
                 )
 
-                bullet = EnemyBullet(
+                bullet = shooting(
                     bullet_x,
                     bullet_y,
                     angle
@@ -389,7 +387,7 @@ class GameLoop:
             + direction.y * muzzle_distance
         )
 
-        bullet = Bullet(
+        bullet = shooting(
             bullet_x,
             bullet_y,
             bullet_angle
@@ -432,7 +430,7 @@ class GameLoop:
                 print("YOU GOT HIT")
 
                 # Decrease player health
-                self.health_bar.decrease_health(10)
+                self.health_bar.decrease_health(5)
 
                 # Remove bullet after hitting
                 bullet.kill()
@@ -453,18 +451,6 @@ class GameLoop:
         self.health_bar.draw(self.screen)
 
         pygame.display.update()
-
-    # ================= MOUSE MOVEMENT =================
-
-    def move_soldier_mouse(self):
-
-        if self.dragging:
-
-            dx = self.target_x - self.soldier.rect.centerx
-            dy = self.target_y - self.soldier.rect.centery
-
-            self.soldier.rect.centerx += dx * 0.1
-            self.soldier.rect.centery += dy * 0.1
 
     # ================= MAIN LOOP =================
 
@@ -490,7 +476,15 @@ class GameLoop:
                 if event.type == pygame.MOUSEBUTTONUP:
 
                     if event.button == 1:
-                        self.dragging = False
+                        self.drag
+        for enemy in self.enemies:
+
+            enemy.shoot_timer -= 1
+
+            if enemy.shoot_timer <= 0:
+
+                dx = self.soldier.rect.centerx - enemy.rect.centerx
+                dy = self.soldier.rect.cenging = False
 
                 if event.type == pygame.MOUSEMOTION:
 
