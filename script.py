@@ -606,27 +606,46 @@ class GameLoop:
 
     def move(self, keys):
 
+        # Move horizontally
         if keys[pygame.K_LEFT]:
-
             self.soldier.rect.x -= SOLDIER_SPEED
 
         if keys[pygame.K_RIGHT]:
-
             self.soldier.rect.x += SOLDIER_SPEED
 
-        if keys[pygame.K_UP]:
+        # Check horizontal collision
+        for obstacle in self.obstacles:
 
+            if self.soldier.rect.colliderect(obstacle.rect):
+
+                if keys[pygame.K_LEFT]:
+                    self.soldier.rect.left = obstacle.rect.right
+
+                if keys[pygame.K_RIGHT]:
+                    self.soldier.rect.right = obstacle.rect.left
+
+        # Move vertically
+        if keys[pygame.K_UP]:
             self.soldier.rect.y -= SOLDIER_SPEED
 
         if keys[pygame.K_DOWN]:
-
             self.soldier.rect.y += SOLDIER_SPEED
+
+        # Check vertical collision
+        for obstacle in self.obstacles:
+
+            if self.soldier.rect.colliderect(obstacle.rect):
+
+                if keys[pygame.K_UP]:
+                    self.soldier.rect.top = obstacle.rect.bottom
+
+                if keys[pygame.K_DOWN]:
+                    self.soldier.rect.bottom = obstacle.rect.top
 
         # Keep soldier inside screen
         self.soldier.rect.clamp_ip(
             self.screen.get_rect()
         )
-
     # ======================================================
     # ================= PLAYER SHOOTING ===================
     # ======================================================
