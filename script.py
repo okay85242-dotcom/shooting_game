@@ -1,65 +1,96 @@
+
 import pygame
 import math
 import random
 
 pygame.init()
 
-gun_hit_sound = pygame.mixer.Sound("assets/gun_hit.wav")
+try:
+    gun_hit_sound = pygame.mixer.Sound("assets/gun_hit.wav")
+except (pygame.error, FileNotFoundError):
+    gun_hit_sound = None
 
-# ================= GAME SETTINGS =================
+
+# ==========================================================
+#                     GAME SETTINGS
+# ==========================================================
 
 SCREEN_WIDTH = 800
 SCREEN_HEIGHT = 600
 
-SOLDIER_SPEED = 20
-BULLET_SPEED = 10
+FPS = 60
 
-ENEMY_COUNT = 1
-OBSTACLE_COUNT = 10
+SOLDIER_SPEED = 240       # Pixels per second
+PLAYER_BULLET_SPEED = 600
+ENEMY_BULLET_SPEED = 300
+
+ENEMY_COUNT = 3
 
 OBSTACLE_FILENAME = "gamegrid.txt"
-
-GRID_ROWS = 5
-GRID_COLS = 5
 
 GRID_START_X = 300
 GRID_START_Y = 200
 
 CELL_SIZE = 40
 
+ENEMY_DAMAGE = 5
+PLAYER_DAMAGE = 25
+
+# ==========================================================
+#                    COLLISION HELPER
+# ==========================================================
+
+def move_with_obstacles(sprite, dx, dy, obstacles):
+    """
+    Move a sprite horizontally and vertically.
+    Resolve collisions separately so the sprite
+    can slide along obstacle edges.
+    """
+
+    # Horizontal movement
+    sprite.rect.x += round(dx)
+
+    for obstacle in obstacles:
+
+        if sprite.rect.colliderect(obstacle.rect):
+
+            if dx > 0:
+                sprite.rect.right = obstacle.rect.left
+
+            elif dx < 0:
+                sprite.rect.left = obstacle.rect.right
+
+    # Vertical movement
+    sprite.rect.y += round(dy)
+
+    for obstacle in obstacles:
+
+        if sprite.rect.colliderect(obstacle.rect):
+
+            if dy > 0:
+                sprite.rect.bottom = obstacle.rect.top
+
+            elif dy < 0:
+                sprite.rect.top = obstacle.rect.bottom
+
+    # Screen boundaries
+    sprite.rect.clamp_ip(
+        pygame.Rect(0, 0, SCREEN_WIDTH, SCREEN_HEIGHT)
+    )
 
 
 # ==========================================================
-# ================= BOUNDED BASE SPRITE ===================
+#                 BOUNDED BASE SPRITE
 # ==========================================================
 
 class MyBoundedBaseSprite(pygame.sprite.Sprite):
+
     def __init__(self):
         super().__init__()
 
-    def update_bbox(self):
-
-        # Bounce from left and right walls
-        if self.rect.right >= SCREEN_WIDTH:
-            self.rect.right = SCREEN_WIDTH
-            self.dx = -abs(self.dx)
-
-        if self.rect.left <= 0:
-            self.rect.left = 0
-            self.dx = abs(self.dx)
-
-        # Bounce from top and bottom walls
-        if self.rect.bottom >= SCREEN_HEIGHT:
-            self.rect.bottom = SCREEN_HEIGHT
-            self.dy = -abs(self.dy)
-
-        if self.rect.top <= 0:
-            self.rect.top = 0
-            self.dy = abs(self.dy)
-
 
 # ==========================================================
-# ======================= SOLDIER ==========================
+#                       SOLDIER
 # ==========================================================
 
 class Soldier(MyBoundedBaseSprite):
@@ -67,10 +98,6 @@ class Soldier(MyBoundedBaseSprite):
     def __init__(self, x, y):
         super().__init__()
 
-        self.x = x
-        self.y = y
-
-        # Load original image
         self.original_image = pygame.image.load(
             "serene/soldier.png"
         ).convert_alpha()
@@ -80,39 +107,30 @@ class Soldier(MyBoundedBaseSprite):
             (50, 50)
         )
 
-        # Current image
         self.image = self.original_image
 
-        self.rect = self.image.get_rect()
-        self.rect.topleft = (x, y)
+        self.rect = self.image.get_rect(
+            topleft=(x, y)
+        )
 
-        self.position = pygame.Vector2(x, y)
-
-        # Initial angle
-        mouse_pos = pygame.Vector2(pygame.mouse.get_pos())
-        direction = mouse_pos - self.position
-
-        if direction.length() > 0:
-            self.angle = pygame.Vector2(1, 0).angle_to(direction)
-        else:
-            self.angle = -90
+        self.angle = -90
 
     def rotate(self):
 
-        # Rotate the ORIGINAL image.
-        # Do not rotate an already rotated image.
         self.image = pygame.transform.rotate(
             self.original_image,
             -self.angle
         )
 
-        # Keep the soldier's center in the same position
         center = self.rect.center
-        self.rect = self.image.get_rect(center=center)
+
+        self.rect = self.image.get_rect(
+            center=center
+        )
 
 
 # ==========================================================
-# ======================== ENEMY ===========================
+#                         ENEMY
 # ==========================================================
 
 class Enemy(MyBoundedBaseSprite):
@@ -131,38 +149,70 @@ class Enemy(MyBoundedBaseSprite):
 
         self.image = self.original_image
 
-        self.rect = self.image.get_rect()
-        self.rect.topleft = (x, y)
+        self.rect = self.image.get_rect(
+            topleft=(x, y)
+        )
 
-        # Random movement
-        self.dx = random.choice([
-            -3, -2, -1, 1, 2, 3
-        ])
+        self.max_health = 100
+        self.health = 100
 
-        self.dy = random.choice([
-            -3, -2, -1, 1, 2, 3
-        ])
+        self.dx = random.choice([-1, 1]) * random.randint(90, 160)
+        self.dy = random.choice([-1, 1]) * random.randint(90, 160)
 
-        # Shooting timer
-        self.shoot_timer = random.randint(60, 180)
+        self.shoot_timer = random.uniform(1.5, 3.0)
 
-    def update(self):
+    def update(self, obstacles, dt):
 
-        # Move enemy
-        self.rect.x += self.dx
-        self.rect.y += self.dy
+        old_x = self.rect.x
+        old_y = self.rect.y
 
-        # Bounce from screen boundaries
-        self.update_bbox()
+        # Horizontal movement
+        self.rect.x += round(self.dx * dt)
+
+        for obstacle in obstacles:
+
+            if self.rect.colliderect(obstacle.rect):
+
+                self.rect.x = old_x
+                self.dx *= -1
+                break
+
+        # Vertical movement
+        self.rect.y += round(self.dy * dt)
+
+        for obstacle in obstacles:
+
+            if self.rect.colliderect(obstacle.rect):
+
+                self.rect.y = old_y
+                self.dy *= -1
+                break
+
+        # Screen boundary collision
+        if self.rect.left < 0:
+            self.rect.left = 0
+            self.dx = abs(self.dx)
+
+        if self.rect.right > SCREEN_WIDTH:
+            self.rect.right = SCREEN_WIDTH
+            self.dx = -abs(self.dx)
+
+        if self.rect.top < 0:
+            self.rect.top = 0
+            self.dy = abs(self.dy)
+
+        if self.rect.bottom > SCREEN_HEIGHT:
+            self.rect.bottom = SCREEN_HEIGHT
+            self.dy = -abs(self.dy)
 
 
 # ==========================================================
-# ======================= OBSTACLES ========================
+#                       OBSTACLES
 # ==========================================================
 
 class Obstacles(MyBoundedBaseSprite):
 
-    def __init__(self, x, y,):
+    def __init__(self, x, y):
         super().__init__()
 
         self.image = pygame.image.load(
@@ -174,64 +224,62 @@ class Obstacles(MyBoundedBaseSprite):
             (CELL_SIZE, CELL_SIZE)
         )
 
-        # x and y are the top-left corner of this grid cell
         self.rect = self.image.get_rect(
             topleft=(x, y)
         )
 
+
+# ==========================================================
+#                         BULLET
+# ==========================================================
 
 class Bullet(MyBoundedBaseSprite):
 
     def __init__(self, x, y, angle, player=True):
         super().__init__()
 
-        # Select image according to who fired the bullet
-        img_path = {
-            True: "serene/bullet1.png",
-            False: "serene/bullet2.png"
-        }[player]
+        if player:
+            img_path = "serene/bullet1.png"
+            size = 20
+            speed = PLAYER_BULLET_SPEED
+        else:
+            img_path = "serene/bullet2.png"
+            size = 15
+            speed = ENEMY_BULLET_SPEED
 
         self.image = pygame.image.load(
             img_path
         ).convert_alpha()
 
-        # Different sizes for player and enemy bullets
-        bullet_size = 20 if player else 15
-
         self.image = pygame.transform.scale(
             self.image,
-            (bullet_size, bullet_size)
+            (size, size)
         )
 
         self.rect = self.image.get_rect(
             center=(x, y)
         )
 
-        # Different speeds
-        bullet_speed = BULLET_SPEED if player else 5
+        radians = math.radians(angle)
 
-        self.dx = (
-            math.cos(math.radians(angle))
-            * bullet_speed
-        )
+        self.dx = math.cos(radians) * speed
+        self.dy = math.sin(radians) * speed
 
-        self.dy = (
-            math.sin(math.radians(angle))
-            * bullet_speed
-        )
+    def update(self, dt):
 
-    def update(self):
+        self.rect.x += round(self.dx * dt)
+        self.rect.y += round(self.dy * dt)
 
-        self.rect.x += self.dx
-        self.rect.y += self.dy
+        # Remove bullets outside screen
+        if not pygame.Rect(
+            0, 0, SCREEN_WIDTH, SCREEN_HEIGHT
+        ).colliderect(self.rect):
 
-        # Remove bullet when it leaves screen
-        if not pygame.display.get_surface().get_rect().colliderect(
-            self.rect
-        ):
             self.kill()
+
+
 # ==========================================================
-# ======================= BACKGROUND =======================
+#                       BACKGROUND
 # ==========================================================
 
 class Background(MyBoundedBaseSprite):
@@ -254,13 +302,12 @@ class Background(MyBoundedBaseSprite):
 
 
 # ==========================================================
-# ======================= HEALTH BAR =======================
+#                       HEALTH BAR
 # ==========================================================
 
-class HealthBar(MyBoundedBaseSprite):
+class HealthBar:
 
     def __init__(self):
-        super().__init__()
 
         self.x = SCREEN_WIDTH - 250
         self.y = 30
@@ -271,33 +318,14 @@ class HealthBar(MyBoundedBaseSprite):
         self.max_health = 100
         self.current_health = 100
 
-        self.font = pygame.font.Font(
-            None,
-            28
-        )
+        self.font = pygame.font.Font(None, 28)
 
     def draw(self, screen):
 
         ratio = self.current_health / self.max_health
 
-        green_width = int(
-            self.width * ratio
-        )
+        green_width = int(self.width * ratio)
 
-        # Background bar
-        pygame.draw.rect(
-            screen,
-            (50, 50, 50),
-            (
-                self.x,
-                self.y,
-                self.width,
-                self.height
-            ),
-            border_radius=11
-        )
-
-        # Change color depending on health
         if ratio > 0.5:
             color = (0, 220, 80)
 
@@ -307,21 +335,22 @@ class HealthBar(MyBoundedBaseSprite):
         else:
             color = (255, 50, 50)
 
-        # Health amount
+        pygame.draw.rect(
+            screen,
+            (50, 50, 50),
+            (self.x, self.y, self.width, self.height),
+            border_radius=8
+        )
+
         if green_width > 0:
+
             pygame.draw.rect(
                 screen,
                 color,
-                (
-                    self.x,
-                    self.y,
-                    green_width,
-                    self.height
-                ),
-                border_radius=11
+                (self.x, self.y, green_width, self.height),
+                border_radius=8
             )
 
-        # Display health text
         health_text = self.font.render(
             f"HP: {self.current_health}/{self.max_health}",
             True,
@@ -330,10 +359,7 @@ class HealthBar(MyBoundedBaseSprite):
 
         screen.blit(
             health_text,
-            (
-                self.x,
-                self.y + 30
-            )
+            (self.x, self.y + 30)
         )
 
     def decrease_health(self, amount):
@@ -343,8 +369,9 @@ class HealthBar(MyBoundedBaseSprite):
             self.current_health - amount
         )
 
+
 # ==========================================================
-# ======================== GAME LOOP ========================
+#                       GAME LOOP
 # ==========================================================
 
 class GameLoop:
@@ -352,196 +379,164 @@ class GameLoop:
     def __init__(self):
 
         self.screen = pygame.display.set_mode(
-            (
-                SCREEN_WIDTH,
-                SCREEN_HEIGHT
-            )
+            (SCREEN_WIDTH, SCREEN_HEIGHT)
         )
 
         pygame.display.set_caption(
-            "Shooter"
+            "Shooter Game"
         )
 
         self.clock = pygame.time.Clock()
 
-        # FIXED:
-        # Soldier was previously at y = 1000,
-        # which is outside a 600-pixel-high screen.
+        self.run = True
+
+        # Create soldier
         self.soldier = Soldier(500, 300)
 
+        # Create background
         self.background = Background()
 
-        # Fixed health bar
+        # Health bar
         self.health_bar = HealthBar()
 
-        # Bullet groups
-        self.enemy_bullets = pygame.sprite.Group()
-        self.bullets = pygame.sprite.Group()
-
-        # Enemy and obstacle groups
+        # Sprite groups
+        self.all_sprites = pygame.sprite.Group()
         self.enemies = pygame.sprite.Group()
         self.obstacles = pygame.sprite.Group()
 
-        # All visible sprites
-        self.all_sprites = pygame.sprite.Group()
+        self.bullets = pygame.sprite.Group()
+        self.enemy_bullets = pygame.sprite.Group()
 
-        self.all_sprites.add(
-            self.soldier
-        )
+        # Add soldier
+        self.all_sprites.add(self.soldier)
 
-        self.dragging = False
-
-        self.target_x = self.soldier.rect.centerx
-        self.target_y = self.soldier.rect.centery
-
-        # FIXED:
-        # Generate these only once.
-        self.enemy_generation()
+        # Generate obstacles BEFORE enemies
         self.obstacle_generation()
 
-        self.run = True
+        # Generate enemies
+        self.enemy_generation()
+
+        # Collision damage cooldown
+        self.collision_timer = 0
+
+        # Fonts
+        self.game_font = pygame.font.Font(None, 60)
 
         self.main_loop()
 
-        self.quit()
+        pygame.quit()
 
     # ======================================================
-    # ================= OBSTACLE CREATION =================
-    # ======================================================
-
-    def obstacle(self, x, y):
-
-        obstacle = Obstacles(x, y)
-
-        # Add obstacle to its group
-        self.obstacles.add(obstacle)
-
-        # Add obstacle to visible sprites
-        self.all_sprites.add(obstacle)
-
-    # ======================================================
-    # ================ OBSTACLE GENERATION ================
+    #                  OBSTACLE GENERATION
     # ======================================================
 
     def obstacle_generation(self):
 
-        # Read the grid one row at a time.
-        # Keep spaces because they determine each column position.
-        with open(OBSTACLE_FILENAME, "r") as file:
+        try:
 
-            for row_index, line in enumerate(file):
+            with open(OBSTACLE_FILENAME, "r") as file:
 
-                # Remove only the newline characters, not spaces.
-                row = line.rstrip("\r\n")
+                for row_index, line in enumerate(file):
 
-                for col_index, value in enumerate(row):
+                    row = line.rstrip("\r\n")
 
-                    # An "x" in the file represents an obstacle.
-                    if value.lower() == "x":
+                    for col_index, value in enumerate(row):
 
-                        x = GRID_START_X + col_index * CELL_SIZE
-                        y = GRID_START_Y + row_index * CELL_SIZE
+                        if value.lower() == "x":
 
-                        # Create an obstacle sprite and add it to both groups.
-                        self.obstacle(x, y)
+                            x = GRID_START_X + col_index * CELL_SIZE
+                            y = GRID_START_Y + row_index * CELL_SIZE
+
+                            obstacle = Obstacles(x, y)
+
+                            self.obstacles.add(obstacle)
+                            self.all_sprites.add(obstacle)
+
+        except FileNotFoundError:
+
+            print("ERROR: gamegrid.txt not found!")
+
     # ======================================================
-    # ================= ENEMY GENERATION ==================
+    #                   ENEMY GENERATION
     # ======================================================
 
     def enemy_generation(self):
 
-        # Generate random enemy positions
+        for _ in range(ENEMY_COUNT):
 
-        for i in range(ENEMY_COUNT):
+            for attempt in range(1000):
 
-            attempts = 0
+                x = random.randint(0, SCREEN_WIDTH - 50)
+                y = random.randint(0, SCREEN_HEIGHT - 50)
 
-            while attempts < 1000:
+                new_rect = pygame.Rect(x, y, 50, 50)
 
-                x = random.randint(
-                    0,
-                    SCREEN_WIDTH - 50
-                )
+                # Check soldier collision
+                if new_rect.colliderect(self.soldier.rect):
+                    continue
 
-                y = random.randint(
-                    0,
-                    SCREEN_HEIGHT - 50
-                )
+                # Check obstacle collision
+                if any(new_rect.colliderect(o.rect) for o in self.obstacles):
+                    continue
 
-                new_rect = pygame.Rect(
-                    x,
-                    y,
-                    50,
-                    50
-                )
+                # Check other enemy collision
+                if any(new_rect.colliderect(e.rect) for e in self.enemies):
+                    continue
 
-                # Do not spawn on soldier
-                if not new_rect.colliderect(
-                    self.soldier.rect
-                ):
+                enemy = Enemy(x, y)
 
-                    overlapping = False
+                self.enemies.add(enemy)
+                self.all_sprites.add(enemy)
 
-                    # Check other enemies
-                    for enemy in self.enemies:
-
-                        if new_rect.colliderect(
-                            enemy.rect
-                        ):
-                            overlapping = True
-                            break
-
-                    if not overlapping:
-
-                        enemy = Enemy(
-                            x,
-                            y
-                        )
-
-                        self.enemies.add(
-                            enemy
-                        )
-
-                        self.all_sprites.add(
-                            enemy
-                        )
-
-                        break
-
-                attempts += 1
+                break
 
     # ======================================================
-    # ================= BULLET GENERATION =================
+    #                    PLAYER SHOOTING
     # ======================================================
 
-    def shooting(
-        self,
-        bullet_x,
-        bullet_y,
-        angle
-    ):
+    def shoot(self):
+
+        angle = self.soldier.angle
+
+        direction = pygame.Vector2(
+            math.cos(math.radians(angle)),
+            math.sin(math.radians(angle))
+        )
+
+        muzzle_distance = 25
+
+        bullet_x = (
+            self.soldier.rect.centerx
+            + direction.x * muzzle_distance
+        )
+
+        bullet_y = (
+            self.soldier.rect.centery
+            + direction.y * muzzle_distance
+        )
 
         bullet = Bullet(
             bullet_x,
             bullet_y,
-            angle
+            angle,
+            player=True
         )
 
-        return bullet
+        self.bullets.add(bullet)
+        self.all_sprites.add(bullet)
 
     # ======================================================
-    # ================= ENEMY SHOOTING =====================
+    #                     ENEMY SHOOTING
     # ======================================================
 
-    def enemy_shoot(self):
+    def enemy_shoot(self, dt):
 
         for enemy in self.enemies:
 
-            enemy.shoot_timer -= 1
+            enemy.shoot_timer -= dt
 
             if enemy.shoot_timer <= 0:
 
-                # Direction from enemy to soldier
                 dx = (
                     self.soldier.rect.centerx
                     - enemy.rect.centerx
@@ -557,260 +552,258 @@ class GameLoop:
                 )
 
                 direction = pygame.Vector2(
-                    math.cos(
-                        math.radians(angle)
-                    ),
-                    math.sin(
-                        math.radians(angle)
-                    )
+                    math.cos(math.radians(angle)),
+                    math.sin(math.radians(angle))
                 )
 
-                # Distance from enemy center
-                muzzle_direction = 25
-
-                bullet_x = (
-                    enemy.rect.centerx
-                    + direction.x
-                    * muzzle_direction
-                )
-
-                bullet_y = (
-                    enemy.rect.centery
-                    + direction.y
-                    * muzzle_direction
-                )
+                bullet_x = enemy.rect.centerx + direction.x * 25
+                bullet_y = enemy.rect.centery + direction.y * 25
 
                 bullet = Bullet(
                     bullet_x,
                     bullet_y,
-                    angle
+                    angle,
+                    player=False
                 )
 
-                self.enemy_bullets.add(
-                    bullet
-                )
+                self.enemy_bullets.add(bullet)
+                self.all_sprites.add(bullet)
 
-                self.all_sprites.add(
-                    bullet
-                )
-
-                # Reset shooting timer
-                enemy.shoot_timer = random.randint(
-                    120,
-                    240
-                )
+                enemy.shoot_timer = random.uniform(1.5, 3.0)
 
     # ======================================================
-    # ================= PLAYER MOVEMENT ===================
+    #                    PLAYER MOVEMENT
     # ======================================================
 
-    def move(self, keys):
+    def move(self, keys, dt):
 
-        def move(self, keys):
+        dx = 0
+        dy = 0
 
-            # Move horizontally
-            if keys[pygame.K_a]:
-                self.soldier.rect.x -= SOLDIER_SPEED
+        # A and D
+        if keys[pygame.K_a]:
+            dx -= SOLDIER_SPEED * dt
 
-            if keys[pygame.K_d]:
-                self.soldier.rect.x += SOLDIER_SPEED
+        if keys[pygame.K_d]:
+            dx += SOLDIER_SPEED * dt
 
-            # Check horizontal collision
-            for obstacle in self.obstacles:
+        # W and S
+        if keys[pygame.K_w]:
+            dy -= SOLDIER_SPEED * dt
 
-                if self.soldier.rect.colliderect(obstacle.rect):
+        if keys[pygame.K_s]:
+            dy += SOLDIER_SPEED * dt
 
-                    if keys[pygame.K_a]:
-                        self.soldier.rect.left = obstacle.rect.right
+        # Normalize diagonal movement
+        movement = pygame.Vector2(dx, dy)
 
-                    if keys[pygame.K_d]:
-                        self.soldier.rect.right = obstacle.rect.left
+        if movement.length_squared() > 0:
 
-            # Move vertically
-            if keys[pygame.K_w]:
-                self.soldier.rect.y -= SOLDIER_SPEED
+            if movement.length() > SOLDIER_SPEED * dt:
+                movement.scale_to_length(SOLDIER_SPEED * dt)
 
-            if keys[pygame.K_s]:
-                self.soldier.rect.y += SOLDIER_SPEED
-
-            # Check vertical collision
-            for obstacle in self.obstacles:
-
-                if self.soldier.rect.colliderect(obstacle.rect):
-
-                    if keys[pygame.K_w]:
-                        self.soldier.rect.top = obstacle.rect.bottom
-
-                    if keys[pygame.K_s]:
-                        self.soldier.rect.bottom = obstacle.rect.top
-
-            # Keep soldier inside screen
-            self.soldier.rect.clamp_ip(
-                self.screen.get_rect()
-            )
-    # ======================================================
-    # ================= PLAYER SHOOTING ===================
-    # ======================================================
-
-    def shoot(self):
-
-        angle = self.soldier.angle
-
-        # Original soldier sprite faces DOWN.
-        #
-        # Therefore the bullet direction needs
-        # an additional 270-degree adjustment.
-        bullet_angle = angle
-
-        direction = pygame.Vector2(
-            math.cos(
-                math.radians(bullet_angle)
-            ),
-            math.sin(
-                math.radians(bullet_angle)
-            )
-        )
-
-        # Distance from soldier center
-        muzzle_distance = 25
-
-        bullet_x = (
-            self.soldier.rect.centerx
-            + direction.x
-            * muzzle_distance
-        )
-
-        bullet_y = (
-            self.soldier.rect.centery
-            + direction.y
-            * muzzle_distance
-        )
-
-        # bullet_x = self.soldier.rect.centerx
-        # bullet_y = self.soldier.rect.centery
-
-        bullet = self.shooting(
-            bullet_x,
-            bullet_y,
-            bullet_angle
-        )
-
-        self.bullets.add(
-            bullet
-        )
-
-        self.all_sprites.add(
-            bullet
+        move_with_obstacles(
+            self.soldier,
+            movement.x,
+            movement.y,
+            self.obstacles
         )
 
     # ======================================================
-    # ====================== COLLISION ====================
-    # ======================================================
-
-    def check_collision(self):
-
-        for enemy in self.enemies:
-
-            if pygame.sprite.collide_rect(
-                self.soldier,
-                enemy
-            ):
-
-                print(
-                    "Collision detected!"
-                )
-
-    # ======================================================
-    # ================ PLAYER BULLET COLLISION =============
+    #                 PLAYER BULLET COLLISION
     # ======================================================
 
     def check_bullet_collision(self):
 
-        for bullet in self.bullets:
+        for bullet in list(self.bullets):
 
+            # Obstacle collision
+            if pygame.sprite.spritecollideany(
+                bullet,
+                self.obstacles
+            ):
+
+                bullet.kill()
+                continue
+
+            # Enemy collision
             hit_enemies = pygame.sprite.spritecollide(
                 bullet,
                 self.enemies,
-                True
+                False
             )
 
             if hit_enemies:
 
+                enemy = hit_enemies[0]
+
+                enemy.health -= PLAYER_DAMAGE
+
                 bullet.kill()
 
-                gun_hit_sound.play()
+                if gun_hit_sound:
+                    gun_hit_sound.play()
+
+                # Destroy enemy
+                if enemy.health <= 0:
+
+                    enemy.kill()
 
     # ======================================================
-    # =============== ENEMY BULLET COLLISION ===============
+    #                 ENEMY BULLET COLLISION
     # ======================================================
 
     def check_enemy_bullet_collision(self):
 
-        for bullet in self.enemy_bullets:
+        for bullet in list(self.enemy_bullets):
 
-            if pygame.sprite.collide_rect(
+            # Obstacle blocks enemy bullet
+            if pygame.sprite.spritecollideany(
                 bullet,
-                self.soldier
+                self.obstacles
             ):
-            
 
-                print(
-                    "YOU GOT HIT"
-                )
+                bullet.kill()
+                continue
 
-                # Decrease player health
+            # Soldier collision
+            if bullet.rect.colliderect(self.soldier.rect):
+
                 self.health_bar.decrease_health(
-                    5
+                    ENEMY_DAMAGE
                 )
 
-                # Remove bullet
                 bullet.kill()
 
-                # Game over
-                if self.health_bar.current_health == 0:
-
-                    print(
-                        "GAME OVER"
-                    )
+                if self.health_bar.current_health <= 0:
 
                     self.run = False
 
     # ======================================================
-    # ======================== RENDER ======================
+    #                 SOLDIER-ENEMY COLLISION
+    # ======================================================
+
+    def check_collision(self, dt):
+
+        self.collision_timer -= dt
+
+        if self.collision_timer > 0:
+            return
+
+        for enemy in self.enemies:
+
+            if self.soldier.rect.colliderect(enemy.rect):
+
+                self.health_bar.decrease_health(10)
+
+                self.collision_timer = 0.7
+
+                break
+
+    # ======================================================
+    #                    ENEMY HEALTH BARS
+    # ======================================================
+
+    def draw_enemy_health(self):
+
+        for enemy in self.enemies:
+
+            ratio = max(
+                0,
+                enemy.health / enemy.max_health
+            )
+
+            bar_width = enemy.rect.width
+            bar_height = 5
+
+            bar_x = enemy.rect.left
+            bar_y = enemy.rect.top - 9
+
+            pygame.draw.rect(
+                self.screen,
+                (55, 25, 25),
+                (bar_x, bar_y, bar_width, bar_height)
+            )
+
+            pygame.draw.rect(
+                self.screen,
+                (40, 220, 70),
+                (
+                    bar_x,
+                    bar_y,
+                    int(bar_width * ratio),
+                    bar_height
+                )
+            )
+
+    # ======================================================
+    #                         RENDER
     # ======================================================
 
     def render(self):
 
-        # Background
         self.screen.blit(
             self.background.image,
             (0, 0)
         )
 
-        # All sprites
         self.all_sprites.draw(
             self.screen
         )
 
-        # Fixed health bar
+        self.draw_enemy_health()
+
         self.health_bar.draw(
             self.screen
         )
 
+        # Enemy count
+        enemy_text = pygame.font.Font(None, 28).render(
+            f"Enemies: {len(self.enemies)}",
+            True,
+            (255, 255, 255)
+        )
 
-        pygame.display.update()
+        self.screen.blit(
+            enemy_text,
+            (20, 20)
+        )
+
+        # Game over
+        if self.health_bar.current_health <= 0:
+
+            text = self.game_font.render(
+                "GAME OVER",
+                True,
+                (255, 50, 50)
+            )
+
+            self.screen.blit(
+                text,
+                text.get_rect(
+                    center=(SCREEN_WIDTH // 2, SCREEN_HEIGHT // 2)
+                )
+            )
+
+        pygame.display.flip()
 
     # ======================================================
-    # ====================== MAIN LOOP =====================
+    #                       MAIN LOOP
     # ======================================================
 
     def main_loop(self):
 
         while self.run:
 
-            # ==================================================
-            # ===================== EVENTS =====================
-            # ==================================================
+            # Delta time
+            dt = min(
+                self.clock.tick(FPS) / 1000,
+                0.05
+            )
+
+            # ==============================================
+            # EVENTS
+            # ==============================================
 
             for event in pygame.event.get():
 
@@ -818,111 +811,84 @@ class GameLoop:
 
                     self.run = False
 
-                # ================= MOUSE DOWN =================
-
                 if event.type == pygame.MOUSEBUTTONDOWN:
 
                     if event.button == 1:
 
-                        # Click on soldier = start dragging
-                        if self.soldier.rect.collidepoint(
-                            event.pos
-                        ):
+                        self.shoot()
 
-                            self.dragging = True
+            # ==============================================
+            # PLAYER AIMING
+            # ==============================================
 
-                        # Click elsewhere = shoot
-                        else:
+            mouse_x, mouse_y = pygame.mouse.get_pos()
 
-                            self.shoot()
+            dx = mouse_x - self.soldier.rect.centerx
+            dy = mouse_y - self.soldier.rect.centery
 
-                # ================= MOUSE UP ===================
+            if dx != 0 or dy != 0:
 
-                if event.type == pygame.MOUSEBUTTONUP:
+                self.soldier.angle = math.degrees(
+                    math.atan2(dy, dx)
+                )
 
-                    if event.button == 1:
+            # ==============================================
+            # PLAYER MOVEMENT
+            # ==============================================
 
-                        self.dragging = False
+            keys = pygame.key.get_pressed()
 
-                # ================= MOUSE MOTION ===============
+            self.move(keys, dt)
 
-                if event.type == pygame.MOUSEMOTION:
-
-                    self.target_x, self.target_y = event.pos
-
-                    dx = (
-                        self.target_x
-                        - self.soldier.rect.centerx
-                    )
-
-                    dy = (
-                        self.target_y
-                        - self.soldier.rect.centery
-                    )
-
-                    angle = math.degrees(
-                        math.atan2(
-                            dy,
-                            dx
-                        )
-                    )
-
-                    self.soldier.angle = angle
-
-            # ==================================================
-            # ====================== UPDATE ====================
-            # ==================================================
-
-            # Update enemies
-            self.enemies.update()
-
-            # Enemy shooting
-            self.enemy_shoot()
-
-            # Player movement
-            self.move(
-                pygame.key.get_pressed()
-            )
-
-            # Rotate soldier toward mouse
             self.soldier.rotate()
 
-            # Update player bullets
-            self.bullets.update()
+            # ==============================================
+            # ENEMY MOVEMENT
+            # ==============================================
 
-            # Update enemy bullets
-            self.enemy_bullets.update()
+            self.enemies.update(
+                self.obstacles,
+                dt
+            )
 
-            # ==================================================
-            # ==================== COLLISIONS ==================
-            # ==================================================
+            # ==============================================
+            # SHOOTING
+            # ==============================================
 
-            self.check_collision()
+            self.enemy_shoot(dt)
+
+            # ==============================================
+            # BULLET MOVEMENT
+            # ==============================================
+
+            self.bullets.update(dt)
+
+            self.enemy_bullets.update(dt)
+
+            # ==============================================
+            # COLLISIONS
+            # ==============================================
 
             self.check_bullet_collision()
 
             self.check_enemy_bullet_collision()
 
-            # ==================================================
-            # ====================== RENDER ====================
-            # ==================================================
+            self.check_collision(dt)
+
+            # ==============================================
+            # RENDER
+            # ==============================================
 
             self.render()
 
-            # 60 FPS
-            self.clock.tick(60)
+            if self.health_bar.current_health <= 0:
 
-    # ======================================================
-    # ========================= QUIT =======================
-    # ======================================================
-
-    def quit(self):
-
-        pygame.quit()
+                pygame.time.delay(1500)
+                self.run = False
 
 
 # ==========================================================
-# ======================= START GAME =======================
+#                       START GAME
 # ==========================================================
 
 if __name__ == "__main__":
