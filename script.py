@@ -19,6 +19,16 @@ OBSTACLE_COUNT = 10
 
 OBSTACLE_FILENAME = "gamegrid.txt"
 
+GRID_ROWS = 5
+GRID_COLS = 5
+
+GRID_START_X = 300
+GRID_START_Y = 200
+
+CELL_SIZE = 40
+
+
+
 # ==========================================================
 # ================= BOUNDED BASE SPRITE ===================
 # ==========================================================
@@ -161,22 +171,14 @@ class Obstacles(MyBoundedBaseSprite):
 
         self.image = pygame.transform.scale(
             self.image,
-            (50, 50)
+            (CELL_SIZE, CELL_SIZE)
         )
 
+        # x and y are the top-left corner of this grid cell
         self.rect = self.image.get_rect(
-            center=(x, y)
+            topleft=(x, y)
         )
 
-
-# COMPLETED;;;;;; # TODO: Consolidate both bullets into one class,
-# to differentiate enemies add a optional var
-#  __init__(self, x, y, angle, player=True)
-# img_path = {True: "serene/bullet.png", False: "serene/buller2.png"}[player]
-
-# ==========================================================
-# ====================== PLAYER BULLET =====================
-# ==========================================================
 
 class Bullet(MyBoundedBaseSprite):
 
@@ -403,18 +405,6 @@ class GameLoop:
 
         self.quit()
 
-
-    def load_obstacles_from_file(self):
-        # read file OBSTACLE_FILENAME
-        # parse line by line
-        # assume 5x5 (rowsxcolumns) in file
-        # assume grid starts at (300, 200) and ends at (500, 400)
-        # 
-
-        start_x, start_y = 300, 200
-        end_x, end_y = 500, 400
-        pass
-
     # ======================================================
     # ================= OBSTACLE CREATION =================
     # ======================================================
@@ -435,27 +425,25 @@ class GameLoop:
 
     def obstacle_generation(self):
 
-        # Generate fixed obstacle positions
-        
+        # Read the grid one row at a time.
+        # Keep spaces because they determine each column position.
+        with open(OBSTACLE_FILENAME, "r") as file:
 
-        # 
-        positions = [
-            (300, 200),
-            (350, 200),
-            (400, 200),
-            (450, 200),
-            (500, 200),
+            for row_index, line in enumerate(file):
 
-            (300, 400),
-            (350, 400),
-            (400, 400),
-            (450, 400),
-            (500, 400),
-        ]
+                # Remove only the newline characters, not spaces.
+                row = line.rstrip("\r\n")
 
-        for x, y in positions:
-            self.obstacle(x, y)
+                for col_index, value in enumerate(row):
 
+                    # An "x" in the file represents an obstacle.
+                    if value.lower() == "x":
+
+                        x = GRID_START_X + col_index * CELL_SIZE
+                        y = GRID_START_Y + row_index * CELL_SIZE
+
+                        # Create an obstacle sprite and add it to both groups.
+                        self.obstacle(x, y)
     # ======================================================
     # ================= ENEMY GENERATION ==================
     # ======================================================
@@ -787,6 +775,7 @@ class GameLoop:
         self.health_bar.draw(
             self.screen
         )
+
 
         pygame.display.update()
 
