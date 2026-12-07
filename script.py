@@ -6,25 +6,15 @@ import random
 pygame.init()
 
 # ==========================================================
-#                     SOUND
-# ==========================================================
-
-try:
-    gun_hit_sound = pygame.mixer.Sound("assets/gun_hit.wav")
-except (pygame.error, FileNotFoundError):
-    gun_hit_sound = None
-
-
-# ==========================================================
-#                     GAME SETTINGS
+#                         GAME SETTINGS
 # ==========================================================
 
 SCREEN_WIDTH = 800
 SCREEN_HEIGHT = 600
-
 FPS = 60
 
 SOLDIER_SPEED = 240
+
 PLAYER_BULLET_SPEED = 600
 ENEMY_BULLET_SPEED = 300
 
@@ -34,11 +24,44 @@ OBSTACLE_FILENAME = "gamegrid.txt"
 
 GRID_START_X = 300
 GRID_START_Y = 200
-
 CELL_SIZE = 40
 
 ENEMY_DAMAGE = 5
-PLAYER_DAMAGE = 25
+
+# ==========================================================
+#                       WEAPON SETTINGS
+# ==========================================================
+
+WEAPONS = [
+
+    {
+        "name": "PISTOL",
+        "damage": 25,
+        "bullet_speed": 600,
+        "fire_delay": 0.35,
+        "bullet_image": "serene/bullet1.png",
+        "bullet_size": 20
+    },
+
+    {
+        "name": "ASSAULT RIFLE",
+        "damage": 10,
+        "bullet_speed": 800,
+        "fire_delay": 0.12,
+        "bullet_image": "serene/bullet1.png",
+        "bullet_size": 20
+    }
+
+]
+
+# ==========================================================
+#                         SOUND
+# ==========================================================
+
+try:
+    gun_hit_sound = pygame.mixer.Sound("assets/gun_hit.wav")
+except (pygame.error, FileNotFoundError):
+    gun_hit_sound = None
 
 
 # ==========================================================
@@ -80,7 +103,7 @@ def move_with_obstacles(sprite, dx, dy, obstacles):
 
 
 # ==========================================================
-#                 BOUNDED BASE SPRITE
+#                  BASE SPRITE
 # ==========================================================
 
 class MyBoundedBaseSprite(pygame.sprite.Sprite):
@@ -238,19 +261,31 @@ class Obstacles(MyBoundedBaseSprite):
 
 class Bullet(MyBoundedBaseSprite):
 
-    def __init__(self, x, y, angle, player=True):
+    def __init__(
+        self,
+        x,
+        y,
+        angle,
+        player=True,
+        speed=None,
+        damage=0,
+        image_path=None,
+        size=None
+    ):
 
         super().__init__()
 
         if player:
-            img_path = "serene/bullet1.png"
-            size = 20
-            speed = PLAYER_BULLET_SPEED
+
+            img_path = image_path or "serene/bullet1.png"
+            bullet_size = size or 20
+            bullet_speed = speed or PLAYER_BULLET_SPEED
 
         else:
+
             img_path = "serene/bullet2.png"
-            size = 15
-            speed = ENEMY_BULLET_SPEED
+            bullet_size = 15
+            bullet_speed = speed or ENEMY_BULLET_SPEED
 
         self.image = pygame.image.load(
             img_path
@@ -258,17 +293,19 @@ class Bullet(MyBoundedBaseSprite):
 
         self.image = pygame.transform.scale(
             self.image,
-            (size, size)
+            (bullet_size, bullet_size)
         )
 
         self.rect = self.image.get_rect(
             center=(x, y)
         )
 
+        self.damage = damage
+
         radians = math.radians(angle)
 
-        self.dx = math.cos(radians) * speed
-        self.dy = math.sin(radians) * speed
+        self.dx = math.cos(radians) * bullet_speed
+        self.dy = math.sin(radians) * bullet_speed
 
     def update(self, dt):
 
@@ -425,8 +462,17 @@ class GameLoop:
         # Collision damage cooldown
         self.collision_timer = 0
 
-        # Font
+        # ==============================================
+        # WEAPON SYSTEM
+        # ==============================================
+
+        self.current_weapon = 0
+
+        self.shot_cooldown = 0
+
+        # Fonts
         self.game_font = pygame.font.Font(None, 60)
+        self.hud_font = pygame.font.Font(None, 28)
 
         # Start game
         self.main_loop()
@@ -504,10 +550,34 @@ class GameLoop:
                 break
 
     # ======================================================
+    #                   SWITCH WEAPON
+    # ======================================================
+
+    def switch_weapon(self):
+
+        self.current_weapon = (
+            self.current_weapon + 1
+        ) % len(WEAPONS)
+
+        # Reset cooldown when switching
+        self.shot_cooldown = 0
+
+        weapon = WEAPONS[self.current_weapon]
+
+        print("Selected weapon:", weapon["name"])
+
+    # ======================================================
     #                    PLAYER SHOOTING
     # ======================================================
 
     def shoot(self):
+
+        # Get selected weapon
+        weapon = WEAPONS[self.current_weapon]
+
+        # Check cooldown
+        if self.shot_cooldown > 0:
+            return
 
         angle = self.soldier.angle
 
@@ -528,15 +598,23 @@ class GameLoop:
             + direction.y * muzzle_distance
         )
 
+        # Create bullet
         bullet = Bullet(
             bullet_x,
             bullet_y,
             angle,
-            player=True
+            player=True,
+            speed=weapon["bullet_speed"],
+            damage=weapon["damage"],
+            image_path=weapon["bullet_image"],
+            size=weapon["bullet_size"]
         )
 
         self.bullets.add(bullet)
         self.all_sprites.add(bullet)
+
+        # Apply firing delay
+        self.shot_cooldown = weapon["fire_delay"]
 
     # ======================================================
     #                     ENEMY SHOOTING
@@ -593,14 +671,14 @@ class GameLoop:
         dx = 0
         dy = 0
 
-        # A and D - Horizontal movement
+        # A and D
         if keys[pygame.K_a]:
             dx -= SOLDIER_SPEED * dt
 
         if keys[pygame.K_d]:
             dx += SOLDIER_SPEED * dt
 
-        # W and S - Vertical movement
+        # W and S
         if keys[pygame.K_w]:
             dy -= SOLDIER_SPEED * dt
 
@@ -651,7 +729,8 @@ class GameLoop:
 
                 enemy = hit_enemies[0]
 
-                enemy.health -= PLAYER_DAMAGE
+                # Apply selected weapon damage
+                enemy.health -= bullet.damage
 
                 bullet.kill()
 
@@ -670,7 +749,7 @@ class GameLoop:
 
         for bullet in list(self.enemy_bullets):
 
-            # Obstacle blocks enemy bullet
+            # Obstacle collision
             if pygame.sprite.spritecollideany(
                 bullet,
                 self.obstacles
@@ -749,28 +828,84 @@ class GameLoop:
             )
 
     # ======================================================
+    #                     WEAPON HUD
+    # ======================================================
+
+    def draw_weapon_hud(self):
+
+        weapon = WEAPONS[self.current_weapon]
+
+        # Weapon background
+        pygame.draw.rect(
+            self.screen,
+            (25, 25, 25),
+            (20, SCREEN_HEIGHT - 85, 250, 65),
+            border_radius=8
+        )
+
+        # Weapon name
+        weapon_text = self.hud_font.render(
+            weapon["name"],
+            True,
+            (255, 220, 50)
+        )
+
+        self.screen.blit(
+            weapon_text,
+            (35, SCREEN_HEIGHT - 75)
+        )
+
+        # Weapon damage
+        damage_text = self.hud_font.render(
+            f"Damage: {weapon['damage']} HP",
+            True,
+            (255, 255, 255)
+        )
+
+        self.screen.blit(
+            damage_text,
+            (35, SCREEN_HEIGHT - 45)
+        )
+
+        # Switch instruction
+        switch_text = self.hud_font.render(
+            "Press F to switch",
+            True,
+            (200, 200, 200)
+        )
+
+        self.screen.blit(
+            switch_text,
+            (SCREEN_WIDTH - 220, SCREEN_HEIGHT - 40)
+        )
+
+    # ======================================================
     #                         RENDER
     # ======================================================
 
     def render(self):
 
+        # Background
         self.screen.blit(
             self.background.image,
             (0, 0)
         )
 
+        # Sprites
         self.all_sprites.draw(
             self.screen
         )
 
+        # Enemy health
         self.draw_enemy_health()
 
+        # Player health
         self.health_bar.draw(
             self.screen
         )
 
         # Enemy count
-        enemy_text = pygame.font.Font(None, 28).render(
+        enemy_text = self.hud_font.render(
             f"Enemies: {len(self.enemies)}",
             True,
             (255, 255, 255)
@@ -780,6 +915,9 @@ class GameLoop:
             enemy_text,
             (20, 20)
         )
+
+        # Weapon HUD
+        self.draw_weapon_hud()
 
         # Game over
         if self.health_bar.current_health <= 0:
@@ -817,18 +955,30 @@ class GameLoop:
             )
 
             # ==============================================
+            # UPDATE SHOOTING COOLDOWN
+            # ==============================================
+
+            self.shot_cooldown = max(
+                0,
+                self.shot_cooldown - dt
+            )
+
+            # ==============================================
             # EVENTS
             # ==============================================
 
             for event in pygame.event.get():
 
                 if event.type == pygame.QUIT:
+
                     self.run = False
 
-                if event.type == pygame.MOUSEBUTTONDOWN:
+                # Weapon switching
+                if event.type == pygame.KEYDOWN:
 
-                    if event.button == 1:
-                        self.shoot()
+                    if event.key == pygame.K_f:
+
+                        self.switch_weapon()
 
             # ==============================================
             # PLAYER AIMING
@@ -854,6 +1004,17 @@ class GameLoop:
             self.move(keys, dt)
 
             self.soldier.rotate()
+
+            # ==============================================
+            # PLAYER SHOOTING
+            # ==============================================
+
+            mouse_buttons = pygame.mouse.get_pressed()
+
+            # Hold left mouse button to shoot continuously
+            if mouse_buttons[0]:
+
+                self.shoot()
 
             # ==============================================
             # ENEMY MOVEMENT
@@ -897,6 +1058,7 @@ class GameLoop:
             if self.health_bar.current_health <= 0:
 
                 pygame.time.delay(1500)
+
                 self.run = False
 
 
