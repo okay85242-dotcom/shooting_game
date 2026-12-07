@@ -5,6 +5,10 @@ import random
 
 pygame.init()
 
+# ==========================================================
+#                     SOUND
+# ==========================================================
+
 try:
     gun_hit_sound = pygame.mixer.Sound("assets/gun_hit.wav")
 except (pygame.error, FileNotFoundError):
@@ -20,7 +24,7 @@ SCREEN_HEIGHT = 600
 
 FPS = 60
 
-SOLDIER_SPEED = 240       # Pixels per second
+SOLDIER_SPEED = 240
 PLAYER_BULLET_SPEED = 600
 ENEMY_BULLET_SPEED = 300
 
@@ -36,16 +40,12 @@ CELL_SIZE = 40
 ENEMY_DAMAGE = 5
 PLAYER_DAMAGE = 25
 
+
 # ==========================================================
 #                    COLLISION HELPER
 # ==========================================================
 
 def move_with_obstacles(sprite, dx, dy, obstacles):
-    """
-    Move a sprite horizontally and vertically.
-    Resolve collisions separately so the sprite
-    can slide along obstacle edges.
-    """
 
     # Horizontal movement
     sprite.rect.x += round(dx)
@@ -96,6 +96,7 @@ class MyBoundedBaseSprite(pygame.sprite.Sprite):
 class Soldier(MyBoundedBaseSprite):
 
     def __init__(self, x, y):
+
         super().__init__()
 
         self.original_image = pygame.image.load(
@@ -136,6 +137,7 @@ class Soldier(MyBoundedBaseSprite):
 class Enemy(MyBoundedBaseSprite):
 
     def __init__(self, x, y):
+
         super().__init__()
 
         self.original_image = pygame.image.load(
@@ -188,7 +190,7 @@ class Enemy(MyBoundedBaseSprite):
                 self.dy *= -1
                 break
 
-        # Screen boundary collision
+        # Screen boundaries
         if self.rect.left < 0:
             self.rect.left = 0
             self.dx = abs(self.dx)
@@ -213,6 +215,7 @@ class Enemy(MyBoundedBaseSprite):
 class Obstacles(MyBoundedBaseSprite):
 
     def __init__(self, x, y):
+
         super().__init__()
 
         self.image = pygame.image.load(
@@ -236,12 +239,14 @@ class Obstacles(MyBoundedBaseSprite):
 class Bullet(MyBoundedBaseSprite):
 
     def __init__(self, x, y, angle, player=True):
+
         super().__init__()
 
         if player:
             img_path = "serene/bullet1.png"
             size = 20
             speed = PLAYER_BULLET_SPEED
+
         else:
             img_path = "serene/bullet2.png"
             size = 15
@@ -285,6 +290,7 @@ class Bullet(MyBoundedBaseSprite):
 class Background(MyBoundedBaseSprite):
 
     def __init__(self):
+
         super().__init__()
 
         self.image = pygame.image.load(
@@ -396,7 +402,7 @@ class GameLoop:
         # Create background
         self.background = Background()
 
-        # Health bar
+        # Create health bar
         self.health_bar = HealthBar()
 
         # Sprite groups
@@ -410,7 +416,7 @@ class GameLoop:
         # Add soldier
         self.all_sprites.add(self.soldier)
 
-        # Generate obstacles BEFORE enemies
+        # Generate obstacles before enemies
         self.obstacle_generation()
 
         # Generate enemies
@@ -419,9 +425,10 @@ class GameLoop:
         # Collision damage cooldown
         self.collision_timer = 0
 
-        # Fonts
+        # Font
         self.game_font = pygame.font.Font(None, 60)
 
+        # Start game
         self.main_loop()
 
         pygame.quit()
@@ -476,11 +483,17 @@ class GameLoop:
                     continue
 
                 # Check obstacle collision
-                if any(new_rect.colliderect(o.rect) for o in self.obstacles):
+                if any(
+                    new_rect.colliderect(o.rect)
+                    for o in self.obstacles
+                ):
                     continue
 
                 # Check other enemy collision
-                if any(new_rect.colliderect(e.rect) for e in self.enemies):
+                if any(
+                    new_rect.colliderect(e.rect)
+                    for e in self.enemies
+                ):
                     continue
 
                 enemy = Enemy(x, y)
@@ -580,14 +593,14 @@ class GameLoop:
         dx = 0
         dy = 0
 
-        # A and D
+        # A and D - Horizontal movement
         if keys[pygame.K_a]:
             dx -= SOLDIER_SPEED * dt
 
         if keys[pygame.K_d]:
             dx += SOLDIER_SPEED * dt
 
-        # W and S
+        # W and S - Vertical movement
         if keys[pygame.K_w]:
             dy -= SOLDIER_SPEED * dt
 
@@ -602,6 +615,7 @@ class GameLoop:
             if movement.length() > SOLDIER_SPEED * dt:
                 movement.scale_to_length(SOLDIER_SPEED * dt)
 
+        # Move with obstacle collision
         move_with_obstacles(
             self.soldier,
             movement.x,
@@ -646,7 +660,6 @@ class GameLoop:
 
                 # Destroy enemy
                 if enemy.health <= 0:
-
                     enemy.kill()
 
     # ======================================================
@@ -676,11 +689,10 @@ class GameLoop:
                 bullet.kill()
 
                 if self.health_bar.current_health <= 0:
-
                     self.run = False
 
     # ======================================================
-    #                 SOLDIER-ENEMY COLLISION
+    #                SOLDIER-ENEMY COLLISION
     # ======================================================
 
     def check_collision(self, dt):
@@ -781,7 +793,10 @@ class GameLoop:
             self.screen.blit(
                 text,
                 text.get_rect(
-                    center=(SCREEN_WIDTH // 2, SCREEN_HEIGHT // 2)
+                    center=(
+                        SCREEN_WIDTH // 2,
+                        SCREEN_HEIGHT // 2
+                    )
                 )
             )
 
@@ -808,13 +823,11 @@ class GameLoop:
             for event in pygame.event.get():
 
                 if event.type == pygame.QUIT:
-
                     self.run = False
 
                 if event.type == pygame.MOUSEBUTTONDOWN:
 
                     if event.button == 1:
-
                         self.shoot()
 
             # ==============================================
@@ -852,7 +865,7 @@ class GameLoop:
             )
 
             # ==============================================
-            # SHOOTING
+            # ENEMY SHOOTING
             # ==============================================
 
             self.enemy_shoot(dt)
