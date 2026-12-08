@@ -9,8 +9,8 @@ pygame.init()
 #                         GAME SETTINGS
 # ==========================================================
 
-SCREEN_WIDTH = 800
-SCREEN_HEIGHT = 600
+SCREEN_WIDTH = 1280
+SCREEN_HEIGHT = 720
 FPS = 60
 
 SOLDIER_SPEED = 240
@@ -137,7 +137,7 @@ class Soldier(MyBoundedBaseSprite):
             topleft=(x, y)
         )
 
-        self.angle = -90
+        self.angle = 90
 
     def rotate(self):
 
