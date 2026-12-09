@@ -18,15 +18,48 @@ SOLDIER_SPEED = 240
 PLAYER_BULLET_SPEED = 600
 ENEMY_BULLET_SPEED = 300
 
-ENEMY_COUNT = 3
-
 OBSTACLE_FILENAME = "gamegrid.txt"
+PISTOL_ORIGINAL_SOUND = ""
+
 
 GRID_START_X = 300
 GRID_START_Y = 200
 CELL_SIZE = 40
 
-ENEMY_DAMAGE = 5
+# ==========================================================
+#                       LEVEL SETTINGS
+# ==========================================================
+
+LEVELS = {
+    1: {
+        "enemy_count": 3,
+        "enemy_health": 50,
+        "enemy_speed": 120,
+        "shoot_delay": (2.5, 3.5),
+        "enemy_damage": 5,
+        "bullet_speed": 300
+    },
+
+    2: {
+        "enemy_count": 5,
+        "enemy_health": 75,
+        "enemy_speed": 180,
+        "shoot_delay": (1.5, 2.5),
+        "enemy_damage": 8,
+        "bullet_speed": 350
+    },
+
+    3: {
+        "enemy_count": 8,
+        "enemy_health": 100,
+        "enemy_speed": 240,
+        "shoot_delay": (0.8, 1.5),
+        "enemy_damage": 10,
+        "bullet_speed": 400
+    }
+}
+
+TOTAL_LEVELS = len(LEVELS)
 
 # ==========================================================
 #                       WEAPON SETTINGS
@@ -137,7 +170,7 @@ class Soldier(MyBoundedBaseSprite):
             topleft=(x, y)
         )
 
-        self.angle = 90
+        self.angle = -90
 
     def rotate(self):
 
@@ -159,7 +192,14 @@ class Soldier(MyBoundedBaseSprite):
 
 class Enemy(MyBoundedBaseSprite):
 
-    def __init__(self, x, y):
+    def __init__(
+        self,
+        x,
+        y,
+        health,
+        speed,
+        shoot_delay
+    ):
 
         super().__init__()
 
@@ -178,13 +218,30 @@ class Enemy(MyBoundedBaseSprite):
             topleft=(x, y)
         )
 
-        self.max_health = 100
-        self.health = 100
+        # Enemy health
+        self.max_health = health
+        self.health = health
 
-        self.dx = random.choice([-1, 1]) * random.randint(90, 160)
-        self.dy = random.choice([-1, 1]) * random.randint(90, 160)
+        # Enemy movement speed
+        self.speed = speed
 
-        self.shoot_timer = random.uniform(1.5, 3.0)
+        self.dx = random.choice([-1, 1]) * random.uniform(
+            speed * 0.7,
+            speed
+        )
+
+        self.dy = random.choice([-1, 1]) * random.uniform(
+            speed * 0.7,
+            speed
+        )
+
+        # Enemy shooting
+        self.shoot_delay = shoot_delay
+
+        self.shoot_timer = random.uniform(
+            shoot_delay[0],
+            shoot_delay[1]
+        )
 
     def update(self, obstacles, dt):
 
@@ -265,7 +322,7 @@ class Bullet(MyBoundedBaseSprite):
         self,
         x,
         y,
-        angle,
+        angle = -90,
         player=True,
         speed=None,
         damage=0,
@@ -453,26 +510,31 @@ class GameLoop:
         # Add soldier
         self.all_sprites.add(self.soldier)
 
-        # Generate obstacles before enemies
+        # Generate obstacles
         self.obstacle_generation()
-
-        # Generate enemies
-        self.enemy_generation()
 
         # Collision damage cooldown
         self.collision_timer = 0
 
-        # ==============================================
-        # WEAPON SYSTEM
-        # ==============================================
-
+        # Weapon system
         self.current_weapon = 0
-
         self.shot_cooldown = 0
+
+        # Level system
+        self.current_level = 1
+        self.level_config = LEVELS[self.current_level]
+
+        # Game states:
+        # playing, level_complete, won, game_over
+        self.game_state = "playing"
 
         # Fonts
         self.game_font = pygame.font.Font(None, 60)
         self.hud_font = pygame.font.Font(None, 28)
+        self.title_font = pygame.font.Font(None, 90)
+
+        # Start first level
+        self.start_level()
 
         # Start game
         self.main_loop()
@@ -510,12 +572,54 @@ class GameLoop:
             print("ERROR: gamegrid.txt not found!")
 
     # ======================================================
+    #                     START LEVEL
+    # ======================================================
+
+    def start_level(self):
+
+        # Get current level configuration
+        self.level_config = LEVELS[self.current_level]
+
+        # Remove previous enemies and bullets
+        self.enemies.empty()
+        self.bullets.empty()
+        self.enemy_bullets.empty()
+
+        # Reset cooldowns
+        self.shot_cooldown = 0
+        self.collision_timer = 0
+
+        # Remove old enemy and bullet sprites
+        for sprite in list(self.all_sprites):
+
+            if isinstance(sprite, (Enemy, Bullet)):
+                sprite.kill()
+
+        # Generate enemies for this level
+        self.enemy_generation()
+
+        # Start playing
+        self.game_state = "playing"
+
+        print(
+            f"LEVEL {self.current_level} STARTED"
+        )
+
+    # ======================================================
     #                   ENEMY GENERATION
     # ======================================================
 
     def enemy_generation(self):
 
-        for _ in range(ENEMY_COUNT):
+        enemy_count = self.level_config["enemy_count"]
+
+        enemy_health = self.level_config["enemy_health"]
+
+        enemy_speed = self.level_config["enemy_speed"]
+
+        shoot_delay = self.level_config["shoot_delay"]
+
+        for _ in range(enemy_count):
 
             for attempt in range(1000):
 
@@ -526,6 +630,13 @@ class GameLoop:
 
                 # Check soldier collision
                 if new_rect.colliderect(self.soldier.rect):
+                    continue
+
+                # Keep some distance from soldier
+                if math.dist(
+                    new_rect.center,
+                    self.soldier.rect.center
+                ) < 180:
                     continue
 
                 # Check obstacle collision
@@ -542,12 +653,34 @@ class GameLoop:
                 ):
                     continue
 
-                enemy = Enemy(x, y)
+                enemy = Enemy(
+                    x,
+                    y,
+                    enemy_health,
+                    enemy_speed,
+                    shoot_delay
+                )
 
                 self.enemies.add(enemy)
                 self.all_sprites.add(enemy)
 
                 break
+
+    # ======================================================
+    #                    NEXT LEVEL
+    # ======================================================
+
+    def next_level(self):
+
+        if self.current_level < TOTAL_LEVELS:
+
+            self.current_level += 1
+
+            self.start_level()
+
+        else:
+
+            self.game_state = "won"
 
     # ======================================================
     #                   SWITCH WEAPON
@@ -559,7 +692,6 @@ class GameLoop:
             self.current_weapon + 1
         ) % len(WEAPONS)
 
-        # Reset cooldown when switching
         self.shot_cooldown = 0
 
         weapon = WEAPONS[self.current_weapon]
@@ -572,10 +704,8 @@ class GameLoop:
 
     def shoot(self):
 
-        # Get selected weapon
         weapon = WEAPONS[self.current_weapon]
 
-        # Check cooldown
         if self.shot_cooldown > 0:
             return
 
@@ -598,7 +728,6 @@ class GameLoop:
             + direction.y * muzzle_distance
         )
 
-        # Create bullet
         bullet = Bullet(
             bullet_x,
             bullet_y,
@@ -613,7 +742,6 @@ class GameLoop:
         self.bullets.add(bullet)
         self.all_sprites.add(bullet)
 
-        # Apply firing delay
         self.shot_cooldown = weapon["fire_delay"]
 
     # ======================================================
@@ -647,20 +775,32 @@ class GameLoop:
                     math.sin(math.radians(angle))
                 )
 
-                bullet_x = enemy.rect.centerx + direction.x * 25
-                bullet_y = enemy.rect.centery + direction.y * 25
+                bullet_x = (
+                    enemy.rect.centerx
+                    + direction.x * 25
+                )
+
+                bullet_y = (
+                    enemy.rect.centery
+                    + direction.y * 25
+                )
 
                 bullet = Bullet(
                     bullet_x,
                     bullet_y,
                     angle,
-                    player=False
+                    player=False,
+                    speed=self.level_config["bullet_speed"],
+                    damage=self.level_config["enemy_damage"]
                 )
 
                 self.enemy_bullets.add(bullet)
                 self.all_sprites.add(bullet)
 
-                enemy.shoot_timer = random.uniform(1.5, 3.0)
+                enemy.shoot_timer = random.uniform(
+                    enemy.shoot_delay[0],
+                    enemy.shoot_delay[1]
+                )
 
     # ======================================================
     #                    PLAYER MOVEMENT
@@ -671,29 +811,26 @@ class GameLoop:
         dx = 0
         dy = 0
 
-        # A and D
         if keys[pygame.K_a]:
             dx -= SOLDIER_SPEED * dt
 
         if keys[pygame.K_d]:
             dx += SOLDIER_SPEED * dt
 
-        # W and S
         if keys[pygame.K_w]:
             dy -= SOLDIER_SPEED * dt
 
         if keys[pygame.K_s]:
             dy += SOLDIER_SPEED * dt
 
-        # Normalize diagonal movement
         movement = pygame.Vector2(dx, dy)
 
+        # Normalize diagonal movement
         if movement.length_squared() > 0:
 
             if movement.length() > SOLDIER_SPEED * dt:
                 movement.scale_to_length(SOLDIER_SPEED * dt)
 
-        # Move with obstacle collision
         move_with_obstacles(
             self.soldier,
             movement.x,
@@ -729,7 +866,6 @@ class GameLoop:
 
                 enemy = hit_enemies[0]
 
-                # Apply selected weapon damage
                 enemy.health -= bullet.damage
 
                 bullet.kill()
@@ -740,6 +876,11 @@ class GameLoop:
                 # Destroy enemy
                 if enemy.health <= 0:
                     enemy.kill()
+
+        # Check whether all enemies are eliminated
+        if len(self.enemies) == 0:
+
+            self.game_state = "level_complete"
 
     # ======================================================
     #                 ENEMY BULLET COLLISION
@@ -762,13 +903,16 @@ class GameLoop:
             if bullet.rect.colliderect(self.soldier.rect):
 
                 self.health_bar.decrease_health(
-                    ENEMY_DAMAGE
+                    bullet.damage
                 )
 
                 bullet.kill()
 
                 if self.health_bar.current_health <= 0:
-                    self.run = False
+
+                    self.game_state = "game_over"
+
+                    return
 
     # ======================================================
     #                SOLDIER-ENEMY COLLISION
@@ -785,9 +929,14 @@ class GameLoop:
 
             if self.soldier.rect.colliderect(enemy.rect):
 
-                self.health_bar.decrease_health(10)
+                self.health_bar.decrease_health(
+                    self.level_config["enemy_damage"]
+                )
 
                 self.collision_timer = 0.7
+
+                if self.health_bar.current_health <= 0:
+                    self.game_state = "game_over"
 
                 break
 
@@ -835,7 +984,6 @@ class GameLoop:
 
         weapon = WEAPONS[self.current_weapon]
 
-        # Weapon background
         pygame.draw.rect(
             self.screen,
             (25, 25, 25),
@@ -843,7 +991,6 @@ class GameLoop:
             border_radius=8
         )
 
-        # Weapon name
         weapon_text = self.hud_font.render(
             weapon["name"],
             True,
@@ -855,7 +1002,6 @@ class GameLoop:
             (35, SCREEN_HEIGHT - 75)
         )
 
-        # Weapon damage
         damage_text = self.hud_font.render(
             f"Damage: {weapon['damage']} HP",
             True,
@@ -867,7 +1013,6 @@ class GameLoop:
             (35, SCREEN_HEIGHT - 45)
         )
 
-        # Switch instruction
         switch_text = self.hud_font.render(
             "Press F to switch",
             True,
@@ -877,6 +1022,89 @@ class GameLoop:
         self.screen.blit(
             switch_text,
             (SCREEN_WIDTH - 220, SCREEN_HEIGHT - 40)
+        )
+
+    # ======================================================
+    #                       LEVEL HUD
+    # ======================================================
+
+    def draw_level_hud(self):
+
+        level_text = self.hud_font.render(
+            f"LEVEL: {self.current_level}/{TOTAL_LEVELS}",
+            True,
+            (255, 220, 50)
+        )
+
+        self.screen.blit(
+            level_text,
+            (20, 55)
+        )
+
+        enemy_text = self.hud_font.render(
+            f"Enemies: {len(self.enemies)}",
+            True,
+            (255, 255, 255)
+        )
+
+        self.screen.blit(
+            enemy_text,
+            (20, 85)
+        )
+
+    # ======================================================
+    #                  CENTER MESSAGE
+    # ======================================================
+
+    def draw_center_message(self, title, subtitle, color):
+
+        # Dark transparent overlay
+        overlay = pygame.Surface(
+            (SCREEN_WIDTH, SCREEN_HEIGHT),
+            pygame.SRCALPHA
+        )
+
+        overlay.fill(
+            (0, 0, 0, 180)
+        )
+
+        self.screen.blit(
+            overlay,
+            (0, 0)
+        )
+
+        # Main title
+        title_text = self.title_font.render(
+            title,
+            True,
+            color
+        )
+
+        self.screen.blit(
+            title_text,
+            title_text.get_rect(
+                center=(
+                    SCREEN_WIDTH // 2,
+                    SCREEN_HEIGHT // 2 - 50
+                )
+            )
+        )
+
+        # Subtitle
+        subtitle_text = self.game_font.render(
+            subtitle,
+            True,
+            (255, 255, 255)
+        )
+
+        self.screen.blit(
+            subtitle_text,
+            subtitle_text.get_rect(
+                center=(
+                    SCREEN_WIDTH // 2,
+                    SCREEN_HEIGHT // 2 + 35
+                )
+            )
         )
 
     # ======================================================
@@ -896,7 +1124,7 @@ class GameLoop:
             self.screen
         )
 
-        # Enemy health
+        # Enemy health bars
         self.draw_enemy_health()
 
         # Player health
@@ -904,38 +1132,46 @@ class GameLoop:
             self.screen
         )
 
-        # Enemy count
-        enemy_text = self.hud_font.render(
-            f"Enemies: {len(self.enemies)}",
-            True,
-            (255, 255, 255)
-        )
+        # HUD
+        self.draw_level_hud()
 
-        self.screen.blit(
-            enemy_text,
-            (20, 20)
-        )
-
-        # Weapon HUD
         self.draw_weapon_hud()
 
-        # Game over
-        if self.health_bar.current_health <= 0:
+        # Level completed
+        if self.game_state == "level_complete":
 
-            text = self.game_font.render(
-                "GAME OVER",
-                True,
-                (255, 50, 50)
+            if self.current_level < TOTAL_LEVELS:
+
+                self.draw_center_message(
+                    f"LEVEL {self.current_level} COMPLETED!",
+                    "Press ENTER for next level",
+                    (50, 230, 100)
+                )
+
+            else:
+
+                self.draw_center_message(
+                    "FINAL LEVEL COMPLETED!",
+                    "Press ENTER to finish",
+                    (50, 230, 100)
+                )
+
+        # Victory
+        elif self.game_state == "won":
+
+            self.draw_center_message(
+                "YOU WIN!",
+                "All levels completed!",
+                (255, 220, 50)
             )
 
-            self.screen.blit(
-                text,
-                text.get_rect(
-                    center=(
-                        SCREEN_WIDTH // 2,
-                        SCREEN_HEIGHT // 2
-                    )
-                )
+        # Game over
+        elif self.game_state == "game_over":
+
+            self.draw_center_message(
+                "GAME OVER",
+                "You were eliminated!",
+                (255, 50, 50)
             )
 
         pygame.display.flip()
@@ -948,19 +1184,9 @@ class GameLoop:
 
         while self.run:
 
-            # Delta time
             dt = min(
                 self.clock.tick(FPS) / 1000,
                 0.05
-            )
-
-            # ==============================================
-            # UPDATE SHOOTING COOLDOWN
-            # ==============================================
-
-            self.shot_cooldown = max(
-                0,
-                self.shot_cooldown - dt
             )
 
             # ==============================================
@@ -973,93 +1199,101 @@ class GameLoop:
 
                     self.run = False
 
-                # Weapon switching
                 if event.type == pygame.KEYDOWN:
 
-                    if event.key == pygame.K_f:
+                    # Weapon switching
+                    if (
+                        event.key == pygame.K_f
+                        and self.game_state == "playing"
+                    ):
 
                         self.switch_weapon()
 
+                    # Next level
+                    if (
+                        event.key == pygame.K_RETURN
+                        and self.game_state == "level_complete"
+                    ):
+
+                        self.next_level()
+
+                    # Finish after final level
+                    elif (
+                        event.key == pygame.K_RETURN
+                        and self.game_state == "won"
+                    ):
+
+                        self.run = False
+
             # ==============================================
-            # PLAYER AIMING
+            # GAMEPLAY UPDATE
             # ==============================================
 
-            mouse_x, mouse_y = pygame.mouse.get_pos()
+            if self.game_state == "playing":
 
-            dx = mouse_x - self.soldier.rect.centerx
-            dy = mouse_y - self.soldier.rect.centery
-
-            if dx != 0 or dy != 0:
-
-                self.soldier.angle = math.degrees(
-                    math.atan2(dy, dx)
+                # Shooting cooldown
+                self.shot_cooldown = max(
+                    0,
+                    self.shot_cooldown - dt
                 )
 
-            # ==============================================
-            # PLAYER MOVEMENT
-            # ==============================================
+                # Player aiming
+                mouse_x, mouse_y = pygame.mouse.get_pos()
 
-            keys = pygame.key.get_pressed()
+                dx = mouse_x - self.soldier.rect.centerx
+                dy = mouse_y - self.soldier.rect.centery
 
-            self.move(keys, dt)
+                if dx != 0 or dy != 0:
 
-            self.soldier.rotate()
+                    self.soldier.angle = math.degrees(
+                        math.atan2(dy, dx)
+                    )
 
-            # ==============================================
-            # PLAYER SHOOTING
-            # ==============================================
+                # Player movement
+                keys = pygame.key.get_pressed()
 
-            mouse_buttons = pygame.mouse.get_pressed()
+                self.move(keys, dt)
 
-            # Hold left mouse button to shoot continuously
-            if mouse_buttons[0]:
+                self.soldier.rotate()
 
-                self.shoot()
+                # Player shooting
+                mouse_buttons = pygame.mouse.get_pressed()
 
-            # ==============================================
-            # ENEMY MOVEMENT
-            # ==============================================
+                if mouse_buttons[0]:
 
-            self.enemies.update(
-                self.obstacles,
-                dt
-            )
+                    self.shoot()
 
-            # ==============================================
-            # ENEMY SHOOTING
-            # ==============================================
+                # Enemy movement
+                self.enemies.update(
+                    self.obstacles,
+                    dt
+                )
 
-            self.enemy_shoot(dt)
+                # Enemy shooting
+                self.enemy_shoot(dt)
 
-            # ==============================================
-            # BULLET MOVEMENT
-            # ==============================================
+                # Bullet movement
+                self.bullets.update(dt)
 
-            self.bullets.update(dt)
+                self.enemy_bullets.update(dt)
 
-            self.enemy_bullets.update(dt)
+                # Collisions
+                self.check_bullet_collision()
 
-            # ==============================================
-            # COLLISIONS
-            # ==============================================
+                # Only continue gameplay checks if still playing
+                if self.game_state == "playing":
 
-            self.check_bullet_collision()
+                    self.check_enemy_bullet_collision()
 
-            self.check_enemy_bullet_collision()
+                if self.game_state == "playing":
 
-            self.check_collision(dt)
+                    self.check_collision(dt)
 
             # ==============================================
             # RENDER
             # ==============================================
 
             self.render()
-
-            if self.health_bar.current_health <= 0:
-
-                pygame.time.delay(1500)
-
-                self.run = False
 
 
 # ==========================================================
