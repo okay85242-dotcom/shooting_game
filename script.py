@@ -21,10 +21,17 @@ ENEMY_BULLET_SPEED = 300
 OBSTACLE_FILENAME = "gamegrid.txt"
 PISTOL_ORIGINAL_SOUND = ""
 
-
 GRID_START_X = 300
 GRID_START_Y = 200
 CELL_SIZE = 40
+
+# ==========================================================
+#                       SHIELD SETTINGS
+# ==========================================================
+
+SHIELD_RADIUS = 40
+SHIELD_COLOR = (0, 180, 255)
+SHIELD_ALPHA = 90
 
 # ==========================================================
 #                       LEVEL SETTINGS
@@ -162,6 +169,11 @@ class Soldier(MyBoundedBaseSprite):
         self.original_image = pygame.transform.scale(
             self.original_image,
             (50, 50)
+        )
+
+        self.original_image = pygame.transform.rotate(
+            self.original_image,
+            180
         )
 
         self.image = self.original_image
@@ -322,7 +334,7 @@ class Bullet(MyBoundedBaseSprite):
         self,
         x,
         y,
-        angle = -90,
+        angle=-90,
         player=True,
         speed=None,
         damage=0,
@@ -528,6 +540,10 @@ class GameLoop:
         # playing, level_complete, won, game_over
         self.game_state = "playing"
 
+        # Shield system
+        self.shield_unlocked = False
+        self.shield_active = False
+
         # Fonts
         self.game_font = pygame.font.Font(None, 60)
         self.hud_font = pygame.font.Font(None, 28)
@@ -580,6 +596,10 @@ class GameLoop:
         # Get current level configuration
         self.level_config = LEVELS[self.current_level]
 
+        # Shield available only in Level 3
+        self.shield_unlocked = (self.current_level == 3)
+        self.shield_active = False
+
         # Remove previous enemies and bullets
         self.enemies.empty()
         self.bullets.empty()
@@ -601,9 +621,7 @@ class GameLoop:
         # Start playing
         self.game_state = "playing"
 
-        print(
-            f"LEVEL {self.current_level} STARTED"
-        )
+        print(f"LEVEL {self.current_level} STARTED")
 
     # ======================================================
     #                   ENEMY GENERATION
@@ -716,7 +734,7 @@ class GameLoop:
             math.sin(math.radians(angle))
         )
 
-        muzzle_distance = 25
+        muzzle_distance = 28
 
         bullet_x = (
             self.soldier.rect.centerx
@@ -902,6 +920,12 @@ class GameLoop:
             # Soldier collision
             if bullet.rect.colliderect(self.soldier.rect):
 
+                # Shield blocks enemy bullets
+                if self.shield_active:
+
+                    bullet.kill()
+                    continue
+
                 self.health_bar.decrease_health(
                     bullet.damage
                 )
@@ -928,6 +952,10 @@ class GameLoop:
         for enemy in self.enemies:
 
             if self.soldier.rect.colliderect(enemy.rect):
+
+                # Shield blocks enemy body damage
+                if self.shield_active:
+                    continue
 
                 self.health_bar.decrease_health(
                     self.level_config["enemy_damage"]
@@ -975,6 +1003,45 @@ class GameLoop:
                     bar_height
                 )
             )
+
+    # ======================================================
+    #                       DRAW SHIELD
+    # ======================================================
+
+    def draw_shield(self):
+
+        if not self.shield_active:
+            return
+
+        shield_surface = pygame.Surface(
+            (SHIELD_RADIUS * 2, SHIELD_RADIUS * 2),
+            pygame.SRCALPHA
+        )
+
+        # Transparent blue shield
+        pygame.draw.circle(
+            shield_surface,
+            (*SHIELD_COLOR, SHIELD_ALPHA),
+            (SHIELD_RADIUS, SHIELD_RADIUS),
+            SHIELD_RADIUS
+        )
+
+        # Shield border
+        pygame.draw.circle(
+            shield_surface,
+            (100, 220, 255, 230),
+            (SHIELD_RADIUS, SHIELD_RADIUS),
+            SHIELD_RADIUS,
+            3
+        )
+
+        self.screen.blit(
+            shield_surface,
+            (
+                self.soldier.rect.centerx - SHIELD_RADIUS,
+                self.soldier.rect.centery - SHIELD_RADIUS
+            )
+        )
 
     # ======================================================
     #                     WEAPON HUD
@@ -1052,6 +1119,20 @@ class GameLoop:
             (20, 85)
         )
 
+        # Show shield availability
+        if self.shield_unlocked:
+
+            shield_text = self.hud_font.render(
+                "RIGHT CLICK: SHIELD",
+                True,
+                (0, 200, 255)
+            )
+
+            self.screen.blit(
+                shield_text,
+                (20, 115)
+            )
+
     # ======================================================
     #                  CENTER MESSAGE
     # ======================================================
@@ -1123,6 +1204,9 @@ class GameLoop:
         self.all_sprites.draw(
             self.screen
         )
+
+        # Draw shield above soldier
+        self.draw_shield()
 
         # Enemy health bars
         self.draw_enemy_health()
@@ -1256,12 +1340,17 @@ class GameLoop:
 
                 self.soldier.rotate()
 
-                # Player shooting
+                # Player shooting and shield
                 mouse_buttons = pygame.mouse.get_pressed()
 
+                # Left click: Shoot
                 if mouse_buttons[0]:
-
                     self.shoot()
+
+                # Right click: Shield (Level 3 only)
+                self.shield_active = (
+                    mouse_buttons[2] and self.shield_unlocked
+                )
 
                 # Enemy movement
                 self.enemies.update(
