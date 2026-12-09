@@ -537,7 +537,7 @@ class GameLoop:
         self.level_config = LEVELS[self.current_level]
 
         # Game states:
-        # playing, level_complete, won, game_over
+        # playing, level_complete, shield_unlocked, won, game_over
         self.game_state = "playing"
 
         # Shield system
@@ -694,7 +694,19 @@ class GameLoop:
 
             self.current_level += 1
 
-            self.start_level()
+            # Shield unlock notification before Level 3
+            if self.current_level == 3:
+
+                self.shield_unlocked = True
+                self.shield_active = False
+
+                self.game_state = "shield_unlocked"
+
+                print("SHIELD UNLOCKED!")
+
+            else:
+
+                self.start_level()
 
         else:
 
@@ -1189,6 +1201,128 @@ class GameLoop:
         )
 
     # ======================================================
+    #                  SHIELD UNLOCK SCREEN
+    # ======================================================
+
+    def draw_shield_unlock(self):
+
+        # Dark transparent overlay
+        overlay = pygame.Surface(
+            (SCREEN_WIDTH, SCREEN_HEIGHT),
+            pygame.SRCALPHA
+        )
+
+        overlay.fill((0, 0, 0, 210))
+
+        self.screen.blit(
+            overlay,
+            (0, 0)
+        )
+
+        # Shield icon
+        shield_center = (
+            SCREEN_WIDTH // 2,
+            210
+        )
+
+        pygame.draw.circle(
+            self.screen,
+            (0, 120, 180),
+            shield_center,
+            65
+        )
+
+        pygame.draw.circle(
+            self.screen,
+            (0, 200, 255),
+            shield_center,
+            65,
+            5
+        )
+
+        # Shield symbol
+        shield_text = self.title_font.render(
+            "S",
+            True,
+            (255, 255, 255)
+        )
+
+        self.screen.blit(
+            shield_text,
+            shield_text.get_rect(
+                center=shield_center
+            )
+        )
+
+        # Main title
+        title = self.title_font.render(
+            "SHIELD UNLOCKED!",
+            True,
+            (0, 200, 255)
+        )
+
+        self.screen.blit(
+            title,
+            title.get_rect(
+                center=(
+                    SCREEN_WIDTH // 2,
+                    320
+                )
+            )
+        )
+
+        # Description
+        description = self.game_font.render(
+            "Your soldier now has a protective shield!",
+            True,
+            (255, 255, 255)
+        )
+
+        self.screen.blit(
+            description,
+            description.get_rect(
+                center=(
+                    SCREEN_WIDTH // 2,
+                    400
+                )
+            )
+        )
+
+        # Ability instructions
+        ability = self.hud_font.render(
+            "RIGHT CLICK : ACTIVATE SHIELD",
+            True,
+            (0, 200, 255)
+        )
+
+        self.screen.blit(
+            ability,
+            ability.get_rect(
+                center=(
+                    SCREEN_WIDTH // 2,
+                    465
+                )
+            )
+        )
+
+        # Continue instruction
+        continue_text = self.game_font.render(
+            "Press ENTER to start LEVEL 3",
+            True,
+            (255, 220, 50)
+        )
+
+        self.screen.blit(
+            continue_text,
+            continue_text.get_rect(
+                center=(
+                    SCREEN_WIDTH // 2,
+                    540
+                )
+            )
+        )
+
+    # ======================================================
     #                         RENDER
     # ======================================================
 
@@ -1239,6 +1373,11 @@ class GameLoop:
                     "Press ENTER to finish",
                     (50, 230, 100)
                 )
+
+        # Shield unlocked notification
+        elif self.game_state == "shield_unlocked":
+
+            self.draw_shield_unlock()
 
         # Victory
         elif self.game_state == "won":
@@ -1300,6 +1439,14 @@ class GameLoop:
                     ):
 
                         self.next_level()
+
+                    # Start Level 3 after shield unlock
+                    elif (
+                        event.key == pygame.K_RETURN
+                        and self.game_state == "shield_unlocked"
+                    ):
+
+                        self.start_level()
 
                     # Finish after final level
                     elif (
