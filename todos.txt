@@ -1,0 +1,17 @@
+1. Make the player point to the cursor from the beginning (calibration)
+    -> done at init time   DONE
+2. Make arrow keys movement direcftion relative to current unit normal direction vector
+
+3. Wobbly image fix   s  DONE
+
+4. acceleration for player (see classic mario for reference)
+
+5.   
+    # TODO: make overlay screens generic
+    #  suggestion: use dataclasses
+    # example class OverlaInfo:
+    #           
+
+
+6. Put  shield logic and drawing logic in player's class (or at least move out of GameLoop class
+7. shot cooldown put inside player's logic

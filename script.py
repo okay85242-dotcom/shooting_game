@@ -19,7 +19,6 @@ PLAYER_BULLET_SPEED = 600
 ENEMY_BULLET_SPEED = 300
 
 OBSTACLE_FILENAME = "gamegrid.txt"
-PISTOL_ORIGINAL_SOUND = ""
 
 GRID_START_X = 300
 GRID_START_Y = 200
@@ -52,7 +51,7 @@ LEVELS = {
         "enemy_health": 75,
         "enemy_speed": 180,
         "shoot_delay": (1.5, 2.5),
-        "enemy_damage": 8,
+        "enemy_damage": 2,
         "bullet_speed": 350
     },
 
@@ -61,7 +60,7 @@ LEVELS = {
         "enemy_health": 100,
         "enemy_speed": 240,
         "shoot_delay": (0.8, 1.5),
-        "enemy_damage": 10,
+        "enemy_damage": 2,
         "bullet_speed": 400
     }
 }
@@ -184,6 +183,14 @@ class Soldier(MyBoundedBaseSprite):
 
         self.angle = -90
 
+        # Shield system
+        self.shield_unlocked = False
+        self.shield_active = False
+
+    # ------------------------------------------------------
+    #                       ROTATION
+    # ------------------------------------------------------
+
     def rotate(self):
 
         self.image = pygame.transform.rotate(
@@ -195,6 +202,66 @@ class Soldier(MyBoundedBaseSprite):
 
         self.rect = self.image.get_rect(
             center=center
+        )
+
+    # ------------------------------------------------------
+    #                    UNLOCK SHIELD
+    # ------------------------------------------------------
+
+    def unlock_shield(self):
+
+        self.shield_unlocked = True
+        self.shield_active = False
+
+        print("SHIELD UNLOCKED!")
+
+    # ------------------------------------------------------
+    #                  ACTIVATE SHIELD
+    # ------------------------------------------------------
+
+    def activate_shield(self, active):
+
+        self.shield_active = (
+            active and self.shield_unlocked
+        )
+
+    # ------------------------------------------------------
+    #                    DRAW SHIELD
+    # ------------------------------------------------------
+
+    def draw_shield(self, screen):
+
+        if not self.shield_active:
+            return
+
+        shield_surface = pygame.Surface(
+            (SHIELD_RADIUS * 2, SHIELD_RADIUS * 2),
+            pygame.SRCALPHA
+        )
+
+        # Transparent blue shield
+        pygame.draw.circle(
+            shield_surface,
+            (*SHIELD_COLOR, SHIELD_ALPHA),
+            (SHIELD_RADIUS, SHIELD_RADIUS),
+            SHIELD_RADIUS
+        )
+
+        # Shield border
+        pygame.draw.circle(
+            shield_surface,
+            (100, 220, 255, 230),
+            (SHIELD_RADIUS, SHIELD_RADIUS),
+            SHIELD_RADIUS,
+            3
+        )
+
+        screen.blit(
+            shield_surface,
+            (
+                self.rect.centerx - SHIELD_RADIUS,
+                self.rect.centery - SHIELD_RADIUS
+            )
         )
 
 
@@ -540,10 +607,6 @@ class GameLoop:
         # playing, level_complete, shield_unlocked, won, game_over
         self.game_state = "playing"
 
-        # Shield system
-        self.shield_unlocked = False
-        self.shield_active = False
-
         # Fonts
         self.game_font = pygame.font.Font(None, 60)
         self.hud_font = pygame.font.Font(None, 28)
@@ -596,9 +659,8 @@ class GameLoop:
         # Get current level configuration
         self.level_config = LEVELS[self.current_level]
 
-        # Shield available only in Level 3
-        self.shield_unlocked = (self.current_level == 3)
-        self.shield_active = False
+        # Deactivate shield when starting a level
+        self.soldier.activate_shield(False)
 
         # Remove previous enemies and bullets
         self.enemies.empty()
@@ -694,15 +756,12 @@ class GameLoop:
 
             self.current_level += 1
 
-            # Shield unlock notification before Level 3
+            # Unlock shield before Level 3
             if self.current_level == 3:
 
-                self.shield_unlocked = True
-                self.shield_active = False
+                self.soldier.unlock_shield()
 
                 self.game_state = "shield_unlocked"
-
-                print("SHIELD UNLOCKED!")
 
             else:
 
@@ -933,7 +992,7 @@ class GameLoop:
             if bullet.rect.colliderect(self.soldier.rect):
 
                 # Shield blocks enemy bullets
-                if self.shield_active:
+                if self.soldier.shield_active:
 
                     bullet.kill()
                     continue
@@ -966,7 +1025,7 @@ class GameLoop:
             if self.soldier.rect.colliderect(enemy.rect):
 
                 # Shield blocks enemy body damage
-                if self.shield_active:
+                if self.soldier.shield_active:
                     continue
 
                 self.health_bar.decrease_health(
@@ -1015,45 +1074,6 @@ class GameLoop:
                     bar_height
                 )
             )
-
-    # ======================================================
-    #                       DRAW SHIELD
-    # ======================================================
-
-    def draw_shield(self):
-
-        if not self.shield_active:
-            return
-
-        shield_surface = pygame.Surface(
-            (SHIELD_RADIUS * 2, SHIELD_RADIUS * 2),
-            pygame.SRCALPHA
-        )
-
-        # Transparent blue shield
-        pygame.draw.circle(
-            shield_surface,
-            (*SHIELD_COLOR, SHIELD_ALPHA),
-            (SHIELD_RADIUS, SHIELD_RADIUS),
-            SHIELD_RADIUS
-        )
-
-        # Shield border
-        pygame.draw.circle(
-            shield_surface,
-            (100, 220, 255, 230),
-            (SHIELD_RADIUS, SHIELD_RADIUS),
-            SHIELD_RADIUS,
-            3
-        )
-
-        self.screen.blit(
-            shield_surface,
-            (
-                self.soldier.rect.centerx - SHIELD_RADIUS,
-                self.soldier.rect.centery - SHIELD_RADIUS
-            )
-        )
 
     # ======================================================
     #                     WEAPON HUD
@@ -1132,7 +1152,7 @@ class GameLoop:
         )
 
         # Show shield availability
-        if self.shield_unlocked:
+        if self.soldier.shield_unlocked:
 
             shield_text = self.hud_font.render(
                 "RIGHT CLICK: SHIELD",
@@ -1340,7 +1360,7 @@ class GameLoop:
         )
 
         # Draw shield above soldier
-        self.draw_shield()
+        self.soldier.draw_shield(self.screen)
 
         # Enemy health bars
         self.draw_enemy_health()
@@ -1485,6 +1505,7 @@ class GameLoop:
 
                 self.move(keys, dt)
 
+                # Rotate soldier
                 self.soldier.rotate()
 
                 # Player shooting and shield
@@ -1494,9 +1515,9 @@ class GameLoop:
                 if mouse_buttons[0]:
                     self.shoot()
 
-                # Right click: Shield (Level 3 only)
-                self.shield_active = (
-                    mouse_buttons[2] and self.shield_unlocked
+                # Right click: Activate shield
+                self.soldier.activate_shield(
+                    mouse_buttons[2]
                 )
 
                 # Enemy movement
