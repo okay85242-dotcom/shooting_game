@@ -1,2 +1,0 @@
-- [ ] Open task (leave a space inside the bracket
-- [x] Closed task (use a lowercase or uppercase 'x')
