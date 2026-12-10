@@ -61,7 +61,8 @@ LEVELS = {
         "enemy_speed": 240,
         "shoot_delay": (0.8, 1.5),
         "enemy_damage": 2,
-        "bullet_speed": 400
+        "bullet_speed": 400,
+        "time_limit": 120
     }
 }
 
@@ -239,7 +240,6 @@ class Soldier(MyBoundedBaseSprite):
             pygame.SRCALPHA
         )
 
-        # Transparent blue shield
         pygame.draw.circle(
             shield_surface,
             (*SHIELD_COLOR, SHIELD_ALPHA),
@@ -247,7 +247,6 @@ class Soldier(MyBoundedBaseSprite):
             SHIELD_RADIUS
         )
 
-        # Shield border
         pygame.draw.circle(
             shield_surface,
             (100, 220, 255, 230),
@@ -603,8 +602,15 @@ class GameLoop:
         self.current_level = 1
         self.level_config = LEVELS[self.current_level]
 
-        # Game states:
-        # playing, level_complete, shield_unlocked, won, game_over
+        # Timer system
+        self.level_time_remaining = self.level_config.get(
+            "time_limit"
+        )
+
+        # Game over reason
+        self.game_over_reason = "eliminated"
+
+        # Game states
         self.game_state = "playing"
 
         # Fonts
@@ -658,6 +664,14 @@ class GameLoop:
 
         # Get current level configuration
         self.level_config = LEVELS[self.current_level]
+
+        # Reset timer for current level
+        self.level_time_remaining = self.level_config.get(
+            "time_limit"
+        )
+
+        # Reset game over reason
+        self.game_over_reason = "eliminated"
 
         # Deactivate shield when starting a level
         self.soldier.activate_shield(False)
@@ -1006,6 +1020,7 @@ class GameLoop:
                 if self.health_bar.current_health <= 0:
 
                     self.game_state = "game_over"
+                    self.game_over_reason = "eliminated"
 
                     return
 
@@ -1035,7 +1050,9 @@ class GameLoop:
                 self.collision_timer = 0.7
 
                 if self.health_bar.current_health <= 0:
+
                     self.game_state = "game_over"
+                    self.game_over_reason = "eliminated"
 
                 break
 
@@ -1151,6 +1168,29 @@ class GameLoop:
             (20, 85)
         )
 
+        # Show timer only when the level has a time limit
+        if self.level_time_remaining is not None:
+
+            total_seconds = math.ceil(
+                self.level_time_remaining
+            )
+
+            minutes, seconds = divmod(
+                total_seconds,
+                60
+            )
+
+            timer_text = self.hud_font.render(
+                f"TIME: {minutes:02d}:{seconds:02d}",
+                True,
+                (255, 70, 70)
+            )
+
+            self.screen.blit(
+                timer_text,
+                (20, 115)
+            )
+
         # Show shield availability
         if self.soldier.shield_unlocked:
 
@@ -1162,7 +1202,7 @@ class GameLoop:
 
             self.screen.blit(
                 shield_text,
-                (20, 115)
+                (20, 145)
             )
 
     # ======================================================
@@ -1171,7 +1211,6 @@ class GameLoop:
 
     def draw_center_message(self, title, subtitle, color):
 
-        # Dark transparent overlay
         overlay = pygame.Surface(
             (SCREEN_WIDTH, SCREEN_HEIGHT),
             pygame.SRCALPHA
@@ -1226,7 +1265,6 @@ class GameLoop:
 
     def draw_shield_unlock(self):
 
-        # Dark transparent overlay
         overlay = pygame.Surface(
             (SCREEN_WIDTH, SCREEN_HEIGHT),
             pygame.SRCALPHA
@@ -1239,7 +1277,6 @@ class GameLoop:
             (0, 0)
         )
 
-        # Shield icon
         shield_center = (
             SCREEN_WIDTH // 2,
             210
@@ -1260,7 +1297,6 @@ class GameLoop:
             5
         )
 
-        # Shield symbol
         shield_text = self.title_font.render(
             "S",
             True,
@@ -1274,7 +1310,6 @@ class GameLoop:
             )
         )
 
-        # Main title
         title = self.title_font.render(
             "SHIELD UNLOCKED!",
             True,
@@ -1291,7 +1326,6 @@ class GameLoop:
             )
         )
 
-        # Description
         description = self.game_font.render(
             "Your soldier now has a protective shield!",
             True,
@@ -1308,7 +1342,6 @@ class GameLoop:
             )
         )
 
-        # Ability instructions
         ability = self.hud_font.render(
             "RIGHT CLICK : ACTIVATE SHIELD",
             True,
@@ -1325,7 +1358,6 @@ class GameLoop:
             )
         )
 
-        # Continue instruction
         continue_text = self.game_font.render(
             "Press ENTER to start LEVEL 3",
             True,
@@ -1411,11 +1443,21 @@ class GameLoop:
         # Game over
         elif self.game_state == "game_over":
 
-            self.draw_center_message(
-                "GAME OVER",
-                "You were eliminated!",
-                (255, 50, 50)
-            )
+            if self.game_over_reason == "time_up":
+
+                self.draw_center_message(
+                    "TIME'S UP!",
+                    "You failed to eliminate all enemies!",
+                    (255, 70, 70)
+                )
+
+            else:
+
+                self.draw_center_message(
+                    "GAME OVER",
+                    "You were eliminated!",
+                    (255, 50, 50)
+                )
 
         pygame.display.flip()
 
@@ -1482,69 +1524,88 @@ class GameLoop:
 
             if self.game_state == "playing":
 
-                # Shooting cooldown
-                self.shot_cooldown = max(
-                    0,
-                    self.shot_cooldown - dt
-                )
+                # ------------------------------------------
+                # TIMER UPDATE
+                # ------------------------------------------
 
-                # Player aiming
-                mouse_x, mouse_y = pygame.mouse.get_pos()
+                if self.level_time_remaining is not None:
 
-                dx = mouse_x - self.soldier.rect.centerx
-                dy = mouse_y - self.soldier.rect.centery
+                    self.level_time_remaining -= dt
 
-                if dx != 0 or dy != 0:
+                    if self.level_time_remaining <= 0:
 
-                    self.soldier.angle = math.degrees(
-                        math.atan2(dy, dx)
+                        self.level_time_remaining = 0
+
+                        self.game_state = "game_over"
+
+                        self.game_over_reason = "time_up"
+
+                # Continue gameplay only if time has not expired
+                if self.game_state == "playing":
+
+                    # Shooting cooldown
+                    self.shot_cooldown = max(
+                        0,
+                        self.shot_cooldown - dt
                     )
 
-                # Player movement
-                keys = pygame.key.get_pressed()
+                    # Player aiming
+                    mouse_x, mouse_y = pygame.mouse.get_pos()
 
-                self.move(keys, dt)
+                    dx = mouse_x - self.soldier.rect.centerx
+                    dy = mouse_y - self.soldier.rect.centery
 
-                # Rotate soldier
-                self.soldier.rotate()
+                    if dx != 0 or dy != 0:
 
-                # Player shooting and shield
-                mouse_buttons = pygame.mouse.get_pressed()
+                        self.soldier.angle = math.degrees(
+                            math.atan2(dy, dx)
+                        )
 
-                # Left click: Shoot
-                if mouse_buttons[0]:
-                    self.shoot()
+                    # Player movement
+                    keys = pygame.key.get_pressed()
 
-                # Right click: Activate shield
-                self.soldier.activate_shield(
-                    mouse_buttons[2]
-                )
+                    self.move(keys, dt)
 
-                # Enemy movement
-                self.enemies.update(
-                    self.obstacles,
-                    dt
-                )
+                    # Rotate soldier
+                    self.soldier.rotate()
 
-                # Enemy shooting
-                self.enemy_shoot(dt)
+                    # Player shooting and shield
+                    mouse_buttons = pygame.mouse.get_pressed()
 
-                # Bullet movement
-                self.bullets.update(dt)
+                    # Left click: Shoot
+                    if mouse_buttons[0]:
+                        self.shoot()
 
-                self.enemy_bullets.update(dt)
+                    # Right click: Activate shield
+                    self.soldier.activate_shield(
+                        mouse_buttons[2]
+                    )
 
-                # Collisions
-                self.check_bullet_collision()
+                    # Enemy movement
+                    self.enemies.update(
+                        self.obstacles,
+                        dt
+                    )
 
-                # Only continue gameplay checks if still playing
-                if self.game_state == "playing":
+                    # Enemy shooting
+                    self.enemy_shoot(dt)
 
-                    self.check_enemy_bullet_collision()
+                    # Bullet movement
+                    self.bullets.update(dt)
 
-                if self.game_state == "playing":
+                    self.enemy_bullets.update(dt)
 
-                    self.check_collision(dt)
+                    # Player bullet collisions
+                    self.check_bullet_collision()
+
+                    # Continue only if the game is still playing
+                    if self.game_state == "playing":
+
+                        self.check_enemy_bullet_collision()
+
+                    if self.game_state == "playing":
+
+                        self.check_collision(dt)
 
             # ==============================================
             # RENDER

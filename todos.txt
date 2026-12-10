@@ -1,6 +1,16 @@
 1. Make the player point to the cursor from the beginning (calibration)
     -> done at init time   DONE
-2. Make arrow keys movement direcftion relative to current unit normal direction vector
+2. Make arrow keys moveket.recv(BUFFER_SIZE)
+            if not response:
+                break
+            http_response += response
+    except socket.timeout:
+        print("socket timed out, printing response")
+
+    print(http_response.decode())
+
+    clientsocket.close()
+ment direcftion relative to current unit normal direction vector
 
 3. Wobbly image fix   s  DONE
 
