@@ -24,4 +24,4 @@ ment direcftion relative to current unit normal direction vector
 
 
 6. Put  shield logic and drawing logic in player's class (or at least move out of GameLoop class
-7. shot cooldown put inside player's logic
+7. shot cooldown put inside player's logic DONE

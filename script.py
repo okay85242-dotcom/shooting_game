@@ -148,10 +148,68 @@ def move_with_obstacles(sprite, dx, dy, obstacles):
 
 class MyBoundedBaseSprite(pygame.sprite.Sprite):
 
-    def __init__(self):
+    def __init__(self, x, y):
         super().__init__()
 
+        self.x = x
+        self.y = y
 
+        self.image = None
+        self.rect = None
+
+class OverlaySymbol(MyBoundedBaseSprite):
+
+    def __init__(self, x, y, image):
+        
+        super().__init__(x, y)
+        self.image = image
+        self.rect = self.image.get_rect(topleft = (x, y))
+
+
+class OverlayText(MyBoundedBaseSprite):
+
+    def __init__(self, x, y, text, font, color):
+        super().__init__(x, y)
+
+        self.text = text
+        self.font = font
+        self.color = color
+
+        self.image = self.font.render(
+            self.text, True, self.color
+        )
+
+        self.rect = self.image.get_rect(topleft=(x, y))
+
+    def set_text(self, new_text):
+        """Change the displayed text without changing its position."""
+        self.text = new_text
+        old_position = self.rect.topleft
+        self.image = self.font.render(self.text, True, self.color)
+        self.rect = self.image.get_rect(topleft=old_position)
+
+
+class OverlayCircle(MyBoundedBaseSprite):
+    
+    def __init__(self, x, y, radius, color):
+        super().__init__(x, y)
+
+        self.radius = radius
+        self.color = color
+
+        self.image = pygame.Surface(
+            (radius * 2, radius * 2),
+            pygame.SRCALPHA
+        )
+
+        pygame.draw.circle(
+            self.image,
+            self.color, 
+            (radius, radius),
+            radius
+        )
+
+        self.rect  = self.image.get_rect(topleft=(x,y))
 # ==========================================================
 #                       SOLDIER
 # ==========================================================
@@ -160,7 +218,7 @@ class Soldier(MyBoundedBaseSprite):
 
     def __init__(self, x, y):
 
-        super().__init__()
+        super().__init__(x, y)
 
         self.original_image = pygame.image.load(
             "serene/soldier.png"
@@ -187,6 +245,22 @@ class Soldier(MyBoundedBaseSprite):
         # Shield system
         self.shield_unlocked = False
         self.shield_active = False
+
+        # Weapon firing cooldown belongs to the player.
+        self.shot_cooldown = 0.0
+
+    # ------------------------------------------------------
+    #                    WEAPON COOLDOWN
+    # ------------------------------------------------------
+
+    def update_cooldown(self, dt):
+        self.shot_cooldown = max(0.0, self.shot_cooldown - dt)
+
+    def can_shoot(self):
+        return self.shot_cooldown <= 0
+
+    def start_shoot_cooldown(self, delay):
+        self.shot_cooldown = delay
 
     # ------------------------------------------------------
     #                       ROTATION
@@ -279,7 +353,7 @@ class Enemy(MyBoundedBaseSprite):
         shoot_delay
     ):
 
-        super().__init__()
+        super().__init__(x, y)
 
         self.original_image = pygame.image.load(
             "serene/enemy.png"
@@ -374,7 +448,7 @@ class Obstacles(MyBoundedBaseSprite):
 
     def __init__(self, x, y):
 
-        super().__init__()
+        super().__init__(x, y)
 
         self.image = pygame.image.load(
             "serene/obstacles.png"
@@ -408,7 +482,7 @@ class Bullet(MyBoundedBaseSprite):
         size=None
     ):
 
-        super().__init__()
+        super().__init__(x, y)
 
         if player:
 
@@ -463,7 +537,7 @@ class Background(MyBoundedBaseSprite):
 
     def __init__(self):
 
-        super().__init__()
+        super().__init__(0, 0)
 
         self.image = pygame.image.load(
             "serene/Background.png"
@@ -594,9 +668,8 @@ class GameLoop:
         # Collision damage cooldown
         self.collision_timer = 0
 
-        # Weapon system
+        # Weapon selection; firing cooldown is managed by Soldier.
         self.current_weapon = 0
-        self.shot_cooldown = 0
 
         # Level system
         self.current_level = 1
@@ -618,6 +691,10 @@ class GameLoop:
         self.hud_font = pygame.font.Font(None, 28)
         self.title_font = pygame.font.Font(None, 90)
 
+        # Dedicated group for HUD overlay sprites.
+        self.overlay_sprites = pygame.sprite.Group()
+        self.create_hud_overlays()
+
         # Start first level
         self.start_level()
 
@@ -625,6 +702,90 @@ class GameLoop:
         self.main_loop()
 
         pygame.quit()
+
+    # ======================================================
+    #                    HUD OVERLAY SETUP
+    # ======================================================
+
+    def create_hud_overlays(self):
+        """Create HUD elements using the Overlay sprite classes."""
+
+        self.hud_text = {
+            "level": OverlayText(20, 55, "", self.hud_font, (255, 220, 50)),
+            "enemies": OverlayText(20, 85, "", self.hud_font, (255, 255, 255)),
+            "timer": OverlayText(20, 115, "", self.hud_font, (255, 70, 70)),
+            "shield": OverlayText(
+                45, 143, "RIGHT CLICK: SHIELD",
+                self.hud_font, (0, 200, 255)
+            ),
+            "weapon": OverlayText(
+                35, SCREEN_HEIGHT - 75, "",
+                self.hud_font, (255, 220, 50)
+            ),
+            "damage": OverlayText(
+                35, SCREEN_HEIGHT - 45, "",
+                self.hud_font, (255, 255, 255)
+            ),
+            "switch": OverlayText(
+                SCREEN_WIDTH - 220, SCREEN_HEIGHT - 40, "",
+                self.hud_font, (200, 200, 200)
+            ),
+        }
+        self.overlay_sprites.add(*self.hud_text.values())
+
+        # OverlaySymbol: a small heart image beside the player health bar.
+        heart_image = pygame.Surface((26, 26), pygame.SRCALPHA)
+        pygame.draw.circle(heart_image, (235, 55, 75), (8, 9), 7)
+        pygame.draw.circle(heart_image, (235, 55, 75), (18, 9), 7)
+        pygame.draw.polygon(
+            heart_image, (235, 55, 75),
+            [(2, 12), (24, 12), (13, 25)]
+        )
+        self.health_symbol = OverlaySymbol(995, 28, heart_image)
+        self.overlay_sprites.add(self.health_symbol)
+
+        # OverlayCircle: shield availability indicator.
+        self.shield_circle = OverlayCircle(
+            18, 140, 12, (0, 180, 255, 150)
+        )
+        self.shield_circle_visible = False
+
+    def update_hud_overlays(self):
+        """Refresh dynamic OverlayText objects and shield indicator."""
+
+        weapon = WEAPONS[self.current_weapon]
+
+        self.hud_text["level"].set_text(
+            f"LEVEL: {self.current_level}/{TOTAL_LEVELS}"
+        )
+        self.hud_text["enemies"].set_text(
+            f"Enemies: {len(self.enemies)}"
+        )
+        self.hud_text["weapon"].set_text(weapon["name"])
+        self.hud_text["damage"].set_text(
+            f"Damage: {weapon['damage']} HP"
+        )
+        self.hud_text["switch"].set_text("Press F to switch")
+
+        if self.level_time_remaining is not None:
+            total_seconds = max(0, math.ceil(self.level_time_remaining))
+            minutes, seconds = divmod(total_seconds, 60)
+            self.hud_text["timer"].set_text(
+                f"TIME: {minutes:02d}:{seconds:02d}"
+            )
+            self.hud_text["timer"].add(self.overlay_sprites)
+        else:
+            self.hud_text["timer"].kill()
+
+        if self.soldier.shield_unlocked:
+            self.hud_text["shield"].add(self.overlay_sprites)
+            if not self.shield_circle_visible:
+                self.overlay_sprites.add(self.shield_circle)
+                self.shield_circle_visible = True
+        else:
+            self.hud_text["shield"].kill()
+            self.shield_circle.kill()
+            self.shield_circle_visible = False
 
     # ======================================================
     #                  OBSTACLE GENERATION
@@ -682,7 +843,7 @@ class GameLoop:
         self.enemy_bullets.empty()
 
         # Reset cooldowns
-        self.shot_cooldown = 0
+        self.soldier.shot_cooldown = 0
         self.collision_timer = 0
 
         # Remove old enemy and bullet sprites
@@ -795,7 +956,7 @@ class GameLoop:
             self.current_weapon + 1
         ) % len(WEAPONS)
 
-        self.shot_cooldown = 0
+        self.soldier.start_shoot_cooldown(0)
 
         weapon = WEAPONS[self.current_weapon]
 
@@ -809,7 +970,7 @@ class GameLoop:
 
         weapon = WEAPONS[self.current_weapon]
 
-        if self.shot_cooldown > 0:
+        if not self.soldier.can_shoot():
             return
 
         angle = self.soldier.angle
@@ -845,7 +1006,7 @@ class GameLoop:
         self.bullets.add(bullet)
         self.all_sprites.add(bullet)
 
-        self.shot_cooldown = weapon["fire_delay"]
+        self.soldier.start_shoot_cooldown(weapon["fire_delay"])
 
     # ======================================================
     #                     ENEMY SHOOTING
@@ -1097,9 +1258,7 @@ class GameLoop:
     # ======================================================
 
     def draw_weapon_hud(self):
-
-        weapon = WEAPONS[self.current_weapon]
-
+        """Draw the dark panel behind the weapon overlay text."""
         pygame.draw.rect(
             self.screen,
             (25, 25, 25),
@@ -1107,107 +1266,9 @@ class GameLoop:
             border_radius=8
         )
 
-        weapon_text = self.hud_font.render(
-            weapon["name"],
-            True,
-            (255, 220, 50)
-        )
-
-        self.screen.blit(
-            weapon_text,
-            (35, SCREEN_HEIGHT - 75)
-        )
-
-        damage_text = self.hud_font.render(
-            f"Damage: {weapon['damage']} HP",
-            True,
-            (255, 255, 255)
-        )
-
-        self.screen.blit(
-            damage_text,
-            (35, SCREEN_HEIGHT - 45)
-        )
-
-        switch_text = self.hud_font.render(
-            "Press F to switch",
-            True,
-            (200, 200, 200)
-        )
-
-        self.screen.blit(
-            switch_text,
-            (SCREEN_WIDTH - 220, SCREEN_HEIGHT - 40)
-        )
-
-    # ======================================================
-    #                       LEVEL HUD
-    # ======================================================
-
     def draw_level_hud(self):
-
-        level_text = self.hud_font.render(
-            f"LEVEL: {self.current_level}/{TOTAL_LEVELS}",
-            True,
-            (255, 220, 50)
-        )
-
-        self.screen.blit(
-            level_text,
-            (20, 55)
-        )
-
-        enemy_text = self.hud_font.render(
-            f"Enemies: {len(self.enemies)}",
-            True,
-            (255, 255, 255)
-        )
-
-        self.screen.blit(
-            enemy_text,
-            (20, 85)
-        )
-
-        # Show timer only when the level has a time limit
-        if self.level_time_remaining is not None:
-
-            total_seconds = math.ceil(
-                self.level_time_remaining
-            )
-
-            minutes, seconds = divmod(
-                total_seconds,
-                60
-            )
-
-            timer_text = self.hud_font.render(
-                f"TIME: {minutes:02d}:{seconds:02d}",
-                True,
-                (255, 70, 70)
-            )
-
-            self.screen.blit(
-                timer_text,
-                (20, 115)
-            )
-
-        # Show shield availability
-        if self.soldier.shield_unlocked:
-
-            shield_text = self.hud_font.render(
-                "RIGHT CLICK: SHIELD",
-                True,
-                (0, 200, 255)
-            )
-
-            self.screen.blit(
-                shield_text,
-                (20, 145)
-            )
-
-    # ======================================================
-    #                  CENTER MESSAGE
-    # ======================================================
+        # Level and enemy text are drawn by overlay_sprites.
+        pass
 
     def draw_center_message(self, title, subtitle, color):
 
@@ -1397,15 +1458,12 @@ class GameLoop:
         # Enemy health bars
         self.draw_enemy_health()
 
-        # Player health
-        self.health_bar.draw(
-            self.screen
-        )
-
-        # HUD
-        self.draw_level_hud()
+        # Player health bar and overlay HUD sprites.
+        self.health_bar.draw(self.screen)
 
         self.draw_weapon_hud()
+        self.update_hud_overlays()
+        self.overlay_sprites.draw(self.screen)
 
         # Level completed
         if self.game_state == "level_complete":
@@ -1543,11 +1601,8 @@ class GameLoop:
                 # Continue gameplay only if time has not expired
                 if self.game_state == "playing":
 
-                    # Shooting cooldown
-                    self.shot_cooldown = max(
-                        0,
-                        self.shot_cooldown - dt
-                    )
+                    # Update the player's weapon cooldown.
+                    self.soldier.update_cooldown(dt)
 
                     # Player aiming
                     mouse_x, mouse_y = pygame.mouse.get_pos()
@@ -1609,7 +1664,7 @@ class GameLoop:
 
             # ==============================================
             # RENDER
-            # ==============================================
+            # ==============================================s
 
             self.render()
 
