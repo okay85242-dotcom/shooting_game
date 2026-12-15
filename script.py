@@ -95,13 +95,90 @@ WEAPONS = [
 ]
 
 # ==========================================================
-#                         SOUND
+#                         AUDIO SYSTEM
 # ==========================================================
 
+from pathlib import Path
+
+
+BASE_DIR = Path(__file__).resolve().parent
+
+
+def find_asset(filename):
+    possible_paths = [
+        BASE_DIR / filename,
+        BASE_DIR / "assets" / filename,
+        Path.cwd() / filename,
+        Path.cwd() / "assets" / filename,
+    ]
+
+    for path in possible_paths:
+        if path.is_file():
+            return str(path)
+
+    return None
+
+
+class AudioManager:
+
+    def __init__(self):
+        self.background_started = False
+
+        self.gun_hit = self.load_sound("gun_hit.wav", "gun_hit.mp3")
+        self.shield = self.load_sound("shield.mp3")
+        self.transition = self.load_sound("transition.mp3")
+
+        self.start_background_music()
+
+    def load_sound(self, *filenames):
+        for filename in filenames:
+            path = find_asset(filename)
+
+            if path:
+                try:
+                    sound = pygame.mixer.Sound(path)
+                    sound.set_volume(0.65)
+                    return sound
+                except pygame.error as error:
+                    print(f"Could not load {filename}: {error}")
+
+        print(f"Audio file not found: {' or '.join(filenames)}")
+        return None
+
+    def start_background_music(self):
+        path = find_asset("background.mp3")
+
+        if path is None:
+            print("Audio file not found: background.mp3")
+            return
+
+        try:
+            pygame.mixer.music.load(path)
+            pygame.mixer.music.set_volume(0.35)
+            pygame.mixer.music.play(-1)  # -1 means loop forever.
+            self.background_started = True
+        except pygame.error as error:
+            print(f"Could not start background music: {error}")
+
+    def play_gun_hit(self):
+        if self.gun_hit:
+            self.gun_hit.play()
+
+    def play_shield(self):
+        if self.shield:
+            self.shield.play()
+
+    def play_transition(self):
+        if self.transition:
+            self.transition.play()
+
 try:
-    gun_hit_sound = pygame.mixer.Sound("assets/gun_hit.wav")
-except (pygame.error, FileNotFoundError):
-    gun_hit_sound = None
+    if not pygame.mixer.get_init():
+        pygame.mixer.init()
+    audio = AudioManager()
+except pygame.error as error:
+    print(f"Audio is unavailable: {error}")
+    audio = None
 
 
 # ==========================================================
@@ -671,6 +748,9 @@ class GameLoop:
         # Weapon selection; firing cooldown is managed by Soldier.
         self.current_weapon = 0
 
+        # Prevent the shield activation sound from playing every frame.
+        self.previous_shield_state = False
+
         # Level system
         self.current_level = 1
         self.level_config = LEVELS[self.current_level]
@@ -927,6 +1007,9 @@ class GameLoop:
 
     def next_level(self):
 
+        if audio:
+            audio.play_transition()
+
         if self.current_level < TOTAL_LEVELS:
 
             self.current_level += 1
@@ -1134,8 +1217,8 @@ class GameLoop:
 
                 bullet.kill()
 
-                if gun_hit_sound:
-                    gun_hit_sound.play()
+                if audio:
+                    audio.play_gun_hit()
 
                 # Destroy enemy
                 if enemy.health <= 0:
@@ -1631,10 +1714,20 @@ class GameLoop:
                     if mouse_buttons[0]:
                         self.shoot()
 
-                    # Right click: Activate shield
-                    self.soldier.activate_shield(
-                        mouse_buttons[2]
+                    # Right click: Activate shield.
+                    # Play the sound only once when the shield turns on.
+                    shield_pressed = mouse_buttons[2]
+                    shield_should_be_active = (
+                        shield_pressed and self.soldier.shield_unlocked
                     )
+
+                    self.soldier.activate_shield(shield_pressed)
+
+                    if shield_should_be_active and not self.previous_shield_state:
+                        if audio:
+                            audio.play_shield()
+
+                    self.previous_shield_state = shield_should_be_active
 
                     # Enemy movement
                     self.enemies.update(
@@ -1664,7 +1757,7 @@ class GameLoop:
 
             # ==============================================
             # RENDER
-            # ==============================================s
+            # ==============================================
 
             self.render()
 
