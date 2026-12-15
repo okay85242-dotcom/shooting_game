@@ -230,8 +230,6 @@ class AudioManager:
         pygame.mixer.music.fadeout(1000)
 
 
-# Initialize audio after initializing Pygame.
-
 try:
 
     if not pygame.mixer.get_init():
@@ -1320,7 +1318,6 @@ class GameLoop:
         self.bullets.add(bullet)
         self.all_sprites.add(bullet)
 
-        # Play sound for the selected weapon.
         if audio:
 
             audio.play_weapon_sound(
@@ -1379,7 +1376,6 @@ class GameLoop:
 
                 bullet.kill()
 
-                # Play hit sound.
                 if audio:
                     audio.play_gun_hit()
 
@@ -1631,7 +1627,7 @@ class GameLoop:
 
         self.soldier.draw_shield(self.screen)
 
-        # Enemy health bars are now drawn by Enemy.
+   
         for enemy in self.enemies:
             enemy.draw_enemy_health(self.screen)
 
@@ -1780,7 +1776,6 @@ class GameLoop:
                             math.atan2(dy, dx)
                         )
 
-                    # Player movement is now handled by Soldier.
                     keys = pygame.key.get_pressed()
 
                     self.soldier.move(
@@ -1811,7 +1806,6 @@ class GameLoop:
                         shield_pressed
                     )
 
-                    # Play shield sound only once on activation.
                     if (
                         shield_should_be_active
                         and not self.previous_shield_state
@@ -1830,7 +1824,6 @@ class GameLoop:
                         dt
                     )
 
-                    # Enemy shooting is handled by Enemy.
                     self.enemy_shoot(dt)
 
                     # Bullet movement
@@ -1854,7 +1847,6 @@ class GameLoop:
 
             self.render()
 
-        # Stop background music when leaving the game.
         if audio:
             audio.stop_background_music()
 
