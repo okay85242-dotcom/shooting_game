@@ -95,6 +95,7 @@ WEAPONS = [
     }
 ]
 
+
 # ==========================================================
 #                       ASSET LOADER
 # ==========================================================
@@ -204,11 +205,9 @@ class AudioManager:
     def play_weapon_sound(self, weapon_name):
 
         if weapon_name == "PISTOL" and self.pistol:
-
             self.pistol.play()
 
         elif weapon_name == "ASSAULT RIFLE" and self.assault_rifle:
-
             self.assault_rifle.play()
 
     def play_gun_hit(self):
@@ -411,6 +410,8 @@ class Soldier(MyBoundedBaseSprite):
         # Weapon cooldown
         self.shot_cooldown = 0.0
 
+    # ---------------- SHOOTING COOLDOWN ----------------
+
     def update_cooldown(self, dt):
 
         self.shot_cooldown = max(
@@ -426,6 +427,44 @@ class Soldier(MyBoundedBaseSprite):
 
         self.shot_cooldown = delay
 
+    # ---------------- MOVEMENT ----------------
+
+    def move(self, keys, dt, obstacles):
+
+        dx = 0
+        dy = 0
+
+        if keys[pygame.K_a]:
+            dx -= SOLDIER_SPEED * dt
+
+        if keys[pygame.K_d]:
+            dx += SOLDIER_SPEED * dt
+
+        if keys[pygame.K_w]:
+            dy -= SOLDIER_SPEED * dt
+
+        if keys[pygame.K_s]:
+            dy += SOLDIER_SPEED * dt
+
+        movement = pygame.Vector2(dx, dy)
+
+        if movement.length_squared() > 0:
+
+            if movement.length() > SOLDIER_SPEED * dt:
+
+                movement.scale_to_length(
+                    SOLDIER_SPEED * dt
+                )
+
+        move_with_obstacles(
+            self,
+            movement.x,
+            movement.y,
+            obstacles
+        )
+
+    # ---------------- ROTATION ----------------
+
     def rotate(self):
 
         self.image = pygame.transform.rotate(
@@ -438,6 +477,8 @@ class Soldier(MyBoundedBaseSprite):
         self.rect = self.image.get_rect(
             center=center
         )
+
+    # ---------------- SHIELD ----------------
 
     def unlock_shield(self):
 
@@ -533,6 +574,8 @@ class Enemy(MyBoundedBaseSprite):
             shoot_delay[1]
         )
 
+    # ---------------- ENEMY MOVEMENT ----------------
+
     def update(self, obstacles, dt):
 
         old_x = self.rect.x
@@ -580,6 +623,92 @@ class Enemy(MyBoundedBaseSprite):
 
             self.rect.bottom = SCREEN_HEIGHT
             self.dy = -abs(self.dy)
+
+    # ---------------- ENEMY SHOOTING ----------------
+
+    def enemy_shoot(self, soldier, level_config, dt):
+
+        self.shoot_timer -= dt
+
+        if self.shoot_timer > 0:
+            return None
+
+        dx = (
+            soldier.rect.centerx
+            - self.rect.centerx
+        )
+
+        dy = (
+            soldier.rect.centery
+            - self.rect.centery
+        )
+
+        angle = math.degrees(
+            math.atan2(dy, dx)
+        )
+
+        direction = pygame.Vector2(
+            math.cos(math.radians(angle)),
+            math.sin(math.radians(angle))
+        )
+
+        bullet_x = (
+            self.rect.centerx
+            + direction.x * 25
+        )
+
+        bullet_y = (
+            self.rect.centery
+            + direction.y * 25
+        )
+
+        bullet = Bullet(
+            bullet_x,
+            bullet_y,
+            angle,
+            player=False,
+            speed=level_config["bullet_speed"],
+            damage=level_config["enemy_damage"]
+        )
+
+        self.shoot_timer = random.uniform(
+            self.shoot_delay[0],
+            self.shoot_delay[1]
+        )
+
+        return bullet
+
+    # ---------------- ENEMY HEALTH BAR ----------------
+
+    def draw_enemy_health(self, screen):
+
+        ratio = max(
+            0,
+            self.health / self.max_health
+        )
+
+        bar_width = self.rect.width
+        bar_height = 5
+
+        bar_x = self.rect.left
+        bar_y = self.rect.top - 9
+
+        pygame.draw.rect(
+            screen,
+            (55, 25, 25),
+            (bar_x, bar_y, bar_width, bar_height)
+        )
+
+        pygame.draw.rect(
+            screen,
+            (40, 220, 70),
+            (
+                bar_x,
+                bar_y,
+                int(bar_width * ratio),
+                bar_height
+            )
+        )
 
 
 # ==========================================================
@@ -1210,93 +1339,16 @@ class GameLoop:
 
         for enemy in self.enemies:
 
-            enemy.shoot_timer -= dt
+            bullet = enemy.enemy_shoot(
+                self.soldier,
+                self.level_config,
+                dt
+            )
 
-            if enemy.shoot_timer <= 0:
-
-                dx = (
-                    self.soldier.rect.centerx
-                    - enemy.rect.centerx
-                )
-
-                dy = (
-                    self.soldier.rect.centery
-                    - enemy.rect.centery
-                )
-
-                angle = math.degrees(
-                    math.atan2(dy, dx)
-                )
-
-                direction = pygame.Vector2(
-                    math.cos(math.radians(angle)),
-                    math.sin(math.radians(angle))
-                )
-
-                bullet_x = (
-                    enemy.rect.centerx
-                    + direction.x * 25
-                )
-
-                bullet_y = (
-                    enemy.rect.centery
-                    + direction.y * 25
-                )
-
-                bullet = Bullet(
-                    bullet_x,
-                    bullet_y,
-                    angle,
-                    player=False,
-                    speed=self.level_config["bullet_speed"],
-                    damage=self.level_config["enemy_damage"]
-                )
+            if bullet:
 
                 self.enemy_bullets.add(bullet)
                 self.all_sprites.add(bullet)
-
-                enemy.shoot_timer = random.uniform(
-                    enemy.shoot_delay[0],
-                    enemy.shoot_delay[1]
-                )
-
-    # ======================================================
-    #                    PLAYER MOVEMENT
-    # ======================================================
-
-    def move(self, keys, dt):
-
-        dx = 0
-        dy = 0
-
-        if keys[pygame.K_a]:
-            dx -= SOLDIER_SPEED * dt
-
-        if keys[pygame.K_d]:
-            dx += SOLDIER_SPEED * dt
-
-        if keys[pygame.K_w]:
-            dy -= SOLDIER_SPEED * dt
-
-        if keys[pygame.K_s]:
-            dy += SOLDIER_SPEED * dt
-
-        movement = pygame.Vector2(dx, dy)
-
-        if movement.length_squared() > 0:
-
-            if movement.length() > SOLDIER_SPEED * dt:
-
-                movement.scale_to_length(
-                    SOLDIER_SPEED * dt
-                )
-
-        move_with_obstacles(
-            self.soldier,
-            movement.x,
-            movement.y,
-            self.obstacles
-        )
 
     # ======================================================
     #                 PLAYER BULLET COLLISION
@@ -1409,42 +1461,6 @@ class GameLoop:
                 break
 
     # ======================================================
-    #                    ENEMY HEALTH BARS
-    # ======================================================
-
-    def draw_enemy_health(self):
-
-        for enemy in self.enemies:
-
-            ratio = max(
-                0,
-                enemy.health / enemy.max_health
-            )
-
-            bar_width = enemy.rect.width
-            bar_height = 5
-
-            bar_x = enemy.rect.left
-            bar_y = enemy.rect.top - 9
-
-            pygame.draw.rect(
-                self.screen,
-                (55, 25, 25),
-                (bar_x, bar_y, bar_width, bar_height)
-            )
-
-            pygame.draw.rect(
-                self.screen,
-                (40, 220, 70),
-                (
-                    bar_x,
-                    bar_y,
-                    int(bar_width * ratio),
-                    bar_height
-                )
-            )
-
-    # ======================================================
     #                       WEAPON HUD
     # ======================================================
 
@@ -1456,6 +1472,10 @@ class GameLoop:
             (20, SCREEN_HEIGHT - 85, 250, 65),
             border_radius=8
         )
+
+    # ======================================================
+    #                   CENTER MESSAGE
+    # ======================================================
 
     def draw_center_message(
         self, title, subtitle, color
@@ -1611,7 +1631,9 @@ class GameLoop:
 
         self.soldier.draw_shield(self.screen)
 
-        self.draw_enemy_health()
+        # Enemy health bars are now drawn by Enemy.
+        for enemy in self.enemies:
+            enemy.draw_enemy_health(self.screen)
 
         self.health_bar.draw(self.screen)
 
@@ -1758,10 +1780,14 @@ class GameLoop:
                             math.atan2(dy, dx)
                         )
 
-                    # Movement
+                    # Player movement is now handled by Soldier.
                     keys = pygame.key.get_pressed()
 
-                    self.move(keys, dt)
+                    self.soldier.move(
+                        keys,
+                        dt,
+                        self.obstacles
+                    )
 
                     # Rotation
                     self.soldier.rotate()
@@ -1804,7 +1830,7 @@ class GameLoop:
                         dt
                     )
 
-                    # Enemy shooting
+                    # Enemy shooting is handled by Enemy.
                     self.enemy_shoot(dt)
 
                     # Bullet movement
