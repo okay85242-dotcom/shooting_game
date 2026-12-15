@@ -2,6 +2,7 @@
 import pygame
 import math
 import random
+from pathlib import Path
 
 pygame.init()
 
@@ -23,6 +24,8 @@ OBSTACLE_FILENAME = "gamegrid.txt"
 GRID_START_X = 300
 GRID_START_Y = 200
 CELL_SIZE = 40
+
+BASE_DIR = Path(__file__).resolve().parent
 
 # ==========================================================
 #                       SHIELD SETTINGS
@@ -73,7 +76,6 @@ TOTAL_LEVELS = len(LEVELS)
 # ==========================================================
 
 WEAPONS = [
-
     {
         "name": "PISTOL",
         "damage": 25,
@@ -91,93 +93,158 @@ WEAPONS = [
         "bullet_image": "serene/bullet1.png",
         "bullet_size": 20
     }
-
 ]
 
 # ==========================================================
-#                         AUDIO SYSTEM
+#                       ASSET LOADER
 # ==========================================================
 
-from pathlib import Path
-
-
-BASE_DIR = Path(__file__).resolve().parent
-
-
 def find_asset(filename):
+
     possible_paths = [
         BASE_DIR / filename,
         BASE_DIR / "assets" / filename,
         Path.cwd() / filename,
-        Path.cwd() / "assets" / filename,
+        Path.cwd() / "assets" / filename
     ]
 
     for path in possible_paths:
+
         if path.is_file():
             return str(path)
 
     return None
 
 
+# ==========================================================
+#                       AUDIO MANAGER
+# ==========================================================
+
 class AudioManager:
 
     def __init__(self):
-        self.background_started = False
 
-        self.gun_hit = self.load_sound("gun_hit.wav", "gun_hit.mp3")
-        self.shield = self.load_sound("shield.mp3")
-        self.transition = self.load_sound("transition.mp3")
+        # Weapon sounds
+        self.pistol = self.load_sound(
+            "pistol.mp3",
+            volume=0.45
+        )
 
+        self.assault_rifle = self.load_sound(
+            "assault_riffle.mp3",
+            volume=0.35
+        )
+
+        # Gameplay sounds
+        self.gun_hit = self.load_sound(
+            "gun_hit.wav",
+            "gun_hit.mp3",
+            volume=0.45
+        )
+
+        self.shield = self.load_sound(
+            "shield.mp3",
+            volume=0.55
+        )
+
+        self.transition = self.load_sound(
+            "transition.mp3",
+            volume=0.60
+        )
+
+        # Background music
         self.start_background_music()
 
-    def load_sound(self, *filenames):
+    def load_sound(self, *filenames, volume=0.5):
+
         for filename in filenames:
+
             path = find_asset(filename)
 
             if path:
+
                 try:
+
                     sound = pygame.mixer.Sound(path)
-                    sound.set_volume(0.65)
+                    sound.set_volume(volume)
+
+                    print(f"Loaded audio: {filename}")
+
                     return sound
+
                 except pygame.error as error:
+
                     print(f"Could not load {filename}: {error}")
 
-        print(f"Audio file not found: {' or '.join(filenames)}")
+        print(f"Audio not found: {filenames}")
+
         return None
 
     def start_background_music(self):
+
         path = find_asset("background.mp3")
 
         if path is None:
-            print("Audio file not found: background.mp3")
+
+            print("Background music not found!")
             return
 
         try:
+
             pygame.mixer.music.load(path)
-            pygame.mixer.music.set_volume(0.35)
-            pygame.mixer.music.play(-1)  # -1 means loop forever.
-            self.background_started = True
+            pygame.mixer.music.set_volume(0.25)
+            pygame.mixer.music.play(-1)
+
+            print("Background music started.")
+
         except pygame.error as error:
-            print(f"Could not start background music: {error}")
+
+            print(f"Background music error: {error}")
+
+    def play_weapon_sound(self, weapon_name):
+
+        if weapon_name == "PISTOL" and self.pistol:
+
+            self.pistol.play()
+
+        elif weapon_name == "ASSAULT RIFLE" and self.assault_rifle:
+
+            self.assault_rifle.play()
 
     def play_gun_hit(self):
+
         if self.gun_hit:
             self.gun_hit.play()
 
     def play_shield(self):
+
         if self.shield:
             self.shield.play()
 
     def play_transition(self):
+
         if self.transition:
             self.transition.play()
 
+    def stop_background_music(self):
+
+        pygame.mixer.music.fadeout(1000)
+
+
+# Initialize audio after initializing Pygame.
+
 try:
+
     if not pygame.mixer.get_init():
         pygame.mixer.init()
+
+    pygame.mixer.set_num_channels(16)
+
     audio = AudioManager()
+
 except pygame.error as error:
-    print(f"Audio is unavailable: {error}")
+
+    print(f"Audio system unavailable: {error}")
     audio = None
 
 
@@ -220,12 +287,13 @@ def move_with_obstacles(sprite, dx, dy, obstacles):
 
 
 # ==========================================================
-#                  BASE SPRITE
+#                       BASE SPRITE
 # ==========================================================
 
 class MyBoundedBaseSprite(pygame.sprite.Sprite):
 
     def __init__(self, x, y):
+
         super().__init__()
 
         self.x = x
@@ -234,18 +302,25 @@ class MyBoundedBaseSprite(pygame.sprite.Sprite):
         self.image = None
         self.rect = None
 
+
+# ==========================================================
+#                       HUD OVERLAYS
+# ==========================================================
+
 class OverlaySymbol(MyBoundedBaseSprite):
 
     def __init__(self, x, y, image):
-        
+
         super().__init__(x, y)
+
         self.image = image
-        self.rect = self.image.get_rect(topleft = (x, y))
+        self.rect = self.image.get_rect(topleft=(x, y))
 
 
 class OverlayText(MyBoundedBaseSprite):
 
     def __init__(self, x, y, text, font, color):
+
         super().__init__(x, y)
 
         self.text = text
@@ -259,16 +334,24 @@ class OverlayText(MyBoundedBaseSprite):
         self.rect = self.image.get_rect(topleft=(x, y))
 
     def set_text(self, new_text):
-        """Change the displayed text without changing its position."""
+
         self.text = new_text
+
         old_position = self.rect.topleft
-        self.image = self.font.render(self.text, True, self.color)
-        self.rect = self.image.get_rect(topleft=old_position)
+
+        self.image = self.font.render(
+            self.text, True, self.color
+        )
+
+        self.rect = self.image.get_rect(
+            topleft=old_position
+        )
 
 
 class OverlayCircle(MyBoundedBaseSprite):
-    
+
     def __init__(self, x, y, radius, color):
+
         super().__init__(x, y)
 
         self.radius = radius
@@ -281,14 +364,16 @@ class OverlayCircle(MyBoundedBaseSprite):
 
         pygame.draw.circle(
             self.image,
-            self.color, 
+            self.color,
             (radius, radius),
             radius
         )
 
-        self.rect  = self.image.get_rect(topleft=(x,y))
+        self.rect = self.image.get_rect(topleft=(x, y))
+
+
 # ==========================================================
-#                       SOLDIER
+#                         SOLDIER
 # ==========================================================
 
 class Soldier(MyBoundedBaseSprite):
@@ -298,7 +383,7 @@ class Soldier(MyBoundedBaseSprite):
         super().__init__(x, y)
 
         self.original_image = pygame.image.load(
-            "serene/soldier.png"
+            find_asset("serene/soldier.png")
         ).convert_alpha()
 
         self.original_image = pygame.transform.scale(
@@ -323,25 +408,23 @@ class Soldier(MyBoundedBaseSprite):
         self.shield_unlocked = False
         self.shield_active = False
 
-        # Weapon firing cooldown belongs to the player.
+        # Weapon cooldown
         self.shot_cooldown = 0.0
 
-    # ------------------------------------------------------
-    #                    WEAPON COOLDOWN
-    # ------------------------------------------------------
-
     def update_cooldown(self, dt):
-        self.shot_cooldown = max(0.0, self.shot_cooldown - dt)
+
+        self.shot_cooldown = max(
+            0.0,
+            self.shot_cooldown - dt
+        )
 
     def can_shoot(self):
+
         return self.shot_cooldown <= 0
 
     def start_shoot_cooldown(self, delay):
-        self.shot_cooldown = delay
 
-    # ------------------------------------------------------
-    #                       ROTATION
-    # ------------------------------------------------------
+        self.shot_cooldown = delay
 
     def rotate(self):
 
@@ -356,10 +439,6 @@ class Soldier(MyBoundedBaseSprite):
             center=center
         )
 
-    # ------------------------------------------------------
-    #                    UNLOCK SHIELD
-    # ------------------------------------------------------
-
     def unlock_shield(self):
 
         self.shield_unlocked = True
@@ -367,19 +446,11 @@ class Soldier(MyBoundedBaseSprite):
 
         print("SHIELD UNLOCKED!")
 
-    # ------------------------------------------------------
-    #                  ACTIVATE SHIELD
-    # ------------------------------------------------------
-
     def activate_shield(self, active):
 
         self.shield_active = (
             active and self.shield_unlocked
         )
-
-    # ------------------------------------------------------
-    #                    DRAW SHIELD
-    # ------------------------------------------------------
 
     def draw_shield(self, screen):
 
@@ -421,19 +492,12 @@ class Soldier(MyBoundedBaseSprite):
 
 class Enemy(MyBoundedBaseSprite):
 
-    def __init__(
-        self,
-        x,
-        y,
-        health,
-        speed,
-        shoot_delay
-    ):
+    def __init__(self, x, y, health, speed, shoot_delay):
 
         super().__init__(x, y)
 
         self.original_image = pygame.image.load(
-            "serene/enemy.png"
+            find_asset("serene/enemy.png")
         ).convert_alpha()
 
         self.original_image = pygame.transform.scale(
@@ -447,11 +511,9 @@ class Enemy(MyBoundedBaseSprite):
             topleft=(x, y)
         )
 
-        # Enemy health
         self.max_health = health
         self.health = health
 
-        # Enemy movement speed
         self.speed = speed
 
         self.dx = random.choice([-1, 1]) * random.uniform(
@@ -464,7 +526,6 @@ class Enemy(MyBoundedBaseSprite):
             speed
         )
 
-        # Enemy shooting
         self.shoot_delay = shoot_delay
 
         self.shoot_timer = random.uniform(
@@ -501,18 +562,22 @@ class Enemy(MyBoundedBaseSprite):
 
         # Screen boundaries
         if self.rect.left < 0:
+
             self.rect.left = 0
             self.dx = abs(self.dx)
 
         if self.rect.right > SCREEN_WIDTH:
+
             self.rect.right = SCREEN_WIDTH
             self.dx = -abs(self.dx)
 
         if self.rect.top < 0:
+
             self.rect.top = 0
             self.dy = abs(self.dy)
 
         if self.rect.bottom > SCREEN_HEIGHT:
+
             self.rect.bottom = SCREEN_HEIGHT
             self.dy = -abs(self.dy)
 
@@ -528,7 +593,7 @@ class Obstacles(MyBoundedBaseSprite):
         super().__init__(x, y)
 
         self.image = pygame.image.load(
-            "serene/obstacles.png"
+            find_asset("serene/obstacles.png")
         ).convert_alpha()
 
         self.image = pygame.transform.scale(
@@ -574,7 +639,7 @@ class Bullet(MyBoundedBaseSprite):
             bullet_speed = speed or ENEMY_BULLET_SPEED
 
         self.image = pygame.image.load(
-            img_path
+            find_asset(img_path)
         ).convert_alpha()
 
         self.image = pygame.transform.scale(
@@ -598,7 +663,6 @@ class Bullet(MyBoundedBaseSprite):
         self.rect.x += round(self.dx * dt)
         self.rect.y += round(self.dy * dt)
 
-        # Remove bullets outside screen
         if not pygame.Rect(
             0, 0, SCREEN_WIDTH, SCREEN_HEIGHT
         ).colliderect(self.rect):
@@ -617,7 +681,7 @@ class Background(MyBoundedBaseSprite):
         super().__init__(0, 0)
 
         self.image = pygame.image.load(
-            "serene/Background.png"
+            find_asset("serene/Background.png")
         ).convert()
 
         self.image = pygame.transform.scale(
@@ -711,59 +775,45 @@ class GameLoop:
             (SCREEN_WIDTH, SCREEN_HEIGHT)
         )
 
-        pygame.display.set_caption(
-            "Shooter Game"
-        )
+        pygame.display.set_caption("Shooter Game")
 
         self.clock = pygame.time.Clock()
-
         self.run = True
 
-        # Create soldier
+        # Player
         self.soldier = Soldier(500, 300)
 
-        # Create background
+        # Background and health
         self.background = Background()
-
-        # Create health bar
         self.health_bar = HealthBar()
 
         # Sprite groups
         self.all_sprites = pygame.sprite.Group()
         self.enemies = pygame.sprite.Group()
         self.obstacles = pygame.sprite.Group()
-
         self.bullets = pygame.sprite.Group()
         self.enemy_bullets = pygame.sprite.Group()
 
-        # Add soldier
         self.all_sprites.add(self.soldier)
 
-        # Generate obstacles
+        # Obstacles
         self.obstacle_generation()
 
-        # Collision damage cooldown
+        # Gameplay settings
         self.collision_timer = 0
-
-        # Weapon selection; firing cooldown is managed by Soldier.
         self.current_weapon = 0
 
-        # Prevent the shield activation sound from playing every frame.
         self.previous_shield_state = False
 
         # Level system
         self.current_level = 1
         self.level_config = LEVELS[self.current_level]
 
-        # Timer system
         self.level_time_remaining = self.level_config.get(
             "time_limit"
         )
 
-        # Game over reason
         self.game_over_reason = "eliminated"
-
-        # Game states
         self.game_state = "playing"
 
         # Fonts
@@ -771,100 +821,158 @@ class GameLoop:
         self.hud_font = pygame.font.Font(None, 28)
         self.title_font = pygame.font.Font(None, 90)
 
-        # Dedicated group for HUD overlay sprites.
+        # HUD
         self.overlay_sprites = pygame.sprite.Group()
+
         self.create_hud_overlays()
 
-        # Start first level
         self.start_level()
 
-        # Start game
         self.main_loop()
 
         pygame.quit()
 
     # ======================================================
-    #                    HUD OVERLAY SETUP
+    #                       HUD SETUP
     # ======================================================
 
     def create_hud_overlays(self):
-        """Create HUD elements using the Overlay sprite classes."""
 
         self.hud_text = {
-            "level": OverlayText(20, 55, "", self.hud_font, (255, 220, 50)),
-            "enemies": OverlayText(20, 85, "", self.hud_font, (255, 255, 255)),
-            "timer": OverlayText(20, 115, "", self.hud_font, (255, 70, 70)),
+
+            "level": OverlayText(
+                20, 55, "", self.hud_font, (255, 220, 50)
+            ),
+
+            "enemies": OverlayText(
+                20, 85, "", self.hud_font, (255, 255, 255)
+            ),
+
+            "timer": OverlayText(
+                20, 115, "", self.hud_font, (255, 70, 70)
+            ),
+
             "shield": OverlayText(
                 45, 143, "RIGHT CLICK: SHIELD",
                 self.hud_font, (0, 200, 255)
             ),
+
             "weapon": OverlayText(
                 35, SCREEN_HEIGHT - 75, "",
                 self.hud_font, (255, 220, 50)
             ),
+
             "damage": OverlayText(
                 35, SCREEN_HEIGHT - 45, "",
                 self.hud_font, (255, 255, 255)
             ),
+
             "switch": OverlayText(
                 SCREEN_WIDTH - 220, SCREEN_HEIGHT - 40, "",
                 self.hud_font, (200, 200, 200)
-            ),
+            )
         }
-        self.overlay_sprites.add(*self.hud_text.values())
 
-        # OverlaySymbol: a small heart image beside the player health bar.
-        heart_image = pygame.Surface((26, 26), pygame.SRCALPHA)
-        pygame.draw.circle(heart_image, (235, 55, 75), (8, 9), 7)
-        pygame.draw.circle(heart_image, (235, 55, 75), (18, 9), 7)
+        self.overlay_sprites.add(
+            *self.hud_text.values()
+        )
+
+        # Heart symbol
+        heart_image = pygame.Surface(
+            (26, 26),
+            pygame.SRCALPHA
+        )
+
+        pygame.draw.circle(
+            heart_image, (235, 55, 75), (8, 9), 7
+        )
+
+        pygame.draw.circle(
+            heart_image, (235, 55, 75), (18, 9), 7
+        )
+
         pygame.draw.polygon(
-            heart_image, (235, 55, 75),
+            heart_image,
+            (235, 55, 75),
             [(2, 12), (24, 12), (13, 25)]
         )
-        self.health_symbol = OverlaySymbol(995, 28, heart_image)
+
+        self.health_symbol = OverlaySymbol(
+            995, 28, heart_image
+        )
+
         self.overlay_sprites.add(self.health_symbol)
 
-        # OverlayCircle: shield availability indicator.
+        # Shield indicator
         self.shield_circle = OverlayCircle(
             18, 140, 12, (0, 180, 255, 150)
         )
+
         self.shield_circle_visible = False
 
     def update_hud_overlays(self):
-        """Refresh dynamic OverlayText objects and shield indicator."""
 
         weapon = WEAPONS[self.current_weapon]
 
         self.hud_text["level"].set_text(
             f"LEVEL: {self.current_level}/{TOTAL_LEVELS}"
         )
+
         self.hud_text["enemies"].set_text(
             f"Enemies: {len(self.enemies)}"
         )
-        self.hud_text["weapon"].set_text(weapon["name"])
+
+        self.hud_text["weapon"].set_text(
+            weapon["name"]
+        )
+
         self.hud_text["damage"].set_text(
             f"Damage: {weapon['damage']} HP"
         )
-        self.hud_text["switch"].set_text("Press F to switch")
+
+        self.hud_text["switch"].set_text(
+            "Press F to switch"
+        )
 
         if self.level_time_remaining is not None:
-            total_seconds = max(0, math.ceil(self.level_time_remaining))
+
+            total_seconds = max(
+                0, math.ceil(self.level_time_remaining)
+            )
+
             minutes, seconds = divmod(total_seconds, 60)
+
             self.hud_text["timer"].set_text(
                 f"TIME: {minutes:02d}:{seconds:02d}"
             )
-            self.hud_text["timer"].add(self.overlay_sprites)
+
+            self.hud_text["timer"].add(
+                self.overlay_sprites
+            )
+
         else:
+
             self.hud_text["timer"].kill()
 
         if self.soldier.shield_unlocked:
-            self.hud_text["shield"].add(self.overlay_sprites)
+
+            self.hud_text["shield"].add(
+                self.overlay_sprites
+            )
+
             if not self.shield_circle_visible:
-                self.overlay_sprites.add(self.shield_circle)
+
+                self.overlay_sprites.add(
+                    self.shield_circle
+                )
+
                 self.shield_circle_visible = True
+
         else:
+
             self.hud_text["shield"].kill()
             self.shield_circle.kill()
+
             self.shield_circle_visible = False
 
     # ======================================================
@@ -875,7 +983,9 @@ class GameLoop:
 
         try:
 
-            with open(OBSTACLE_FILENAME, "r") as file:
+            with open(
+                BASE_DIR / OBSTACLE_FILENAME, "r"
+            ) as file:
 
                 for row_index, line in enumerate(file):
 
@@ -885,8 +995,15 @@ class GameLoop:
 
                         if value.lower() == "x":
 
-                            x = GRID_START_X + col_index * CELL_SIZE
-                            y = GRID_START_Y + row_index * CELL_SIZE
+                            x = (
+                                GRID_START_X
+                                + col_index * CELL_SIZE
+                            )
+
+                            y = (
+                                GRID_START_Y
+                                + row_index * CELL_SIZE
+                            )
 
                             obstacle = Obstacles(x, y)
 
@@ -898,60 +1015,50 @@ class GameLoop:
             print("ERROR: gamegrid.txt not found!")
 
     # ======================================================
-    #                     START LEVEL
+    #                       START LEVEL
     # ======================================================
 
     def start_level(self):
 
-        # Get current level configuration
         self.level_config = LEVELS[self.current_level]
 
-        # Reset timer for current level
-        self.level_time_remaining = self.level_config.get(
-            "time_limit"
+        self.level_time_remaining = (
+            self.level_config.get("time_limit")
         )
 
-        # Reset game over reason
         self.game_over_reason = "eliminated"
 
-        # Deactivate shield when starting a level
         self.soldier.activate_shield(False)
+        self.previous_shield_state = False
 
         # Remove previous enemies and bullets
         self.enemies.empty()
         self.bullets.empty()
         self.enemy_bullets.empty()
 
-        # Reset cooldowns
         self.soldier.shot_cooldown = 0
         self.collision_timer = 0
 
-        # Remove old enemy and bullet sprites
         for sprite in list(self.all_sprites):
 
             if isinstance(sprite, (Enemy, Bullet)):
                 sprite.kill()
 
-        # Generate enemies for this level
         self.enemy_generation()
 
-        # Start playing
         self.game_state = "playing"
 
         print(f"LEVEL {self.current_level} STARTED")
 
     # ======================================================
-    #                   ENEMY GENERATION
+    #                    ENEMY GENERATION
     # ======================================================
 
     def enemy_generation(self):
 
         enemy_count = self.level_config["enemy_count"]
-
         enemy_health = self.level_config["enemy_health"]
-
         enemy_speed = self.level_config["enemy_speed"]
-
         shoot_delay = self.level_config["shoot_delay"]
 
         for _ in range(enemy_count):
@@ -963,25 +1070,21 @@ class GameLoop:
 
                 new_rect = pygame.Rect(x, y, 50, 50)
 
-                # Check soldier collision
                 if new_rect.colliderect(self.soldier.rect):
                     continue
 
-                # Keep some distance from soldier
                 if math.dist(
                     new_rect.center,
                     self.soldier.rect.center
                 ) < 180:
                     continue
 
-                # Check obstacle collision
                 if any(
                     new_rect.colliderect(o.rect)
                     for o in self.obstacles
                 ):
                     continue
 
-                # Check other enemy collision
                 if any(
                     new_rect.colliderect(e.rect)
                     for e in self.enemies
@@ -1002,7 +1105,7 @@ class GameLoop:
                 break
 
     # ======================================================
-    #                    NEXT LEVEL
+    #                       NEXT LEVEL
     # ======================================================
 
     def next_level(self):
@@ -1014,7 +1117,6 @@ class GameLoop:
 
             self.current_level += 1
 
-            # Unlock shield before Level 3
             if self.current_level == 3:
 
                 self.soldier.unlock_shield()
@@ -1030,7 +1132,7 @@ class GameLoop:
             self.game_state = "won"
 
     # ======================================================
-    #                   SWITCH WEAPON
+    #                     SWITCH WEAPON
     # ======================================================
 
     def switch_weapon(self):
@@ -1046,7 +1148,7 @@ class GameLoop:
         print("Selected weapon:", weapon["name"])
 
     # ======================================================
-    #                    PLAYER SHOOTING
+    #                     PLAYER SHOOTING
     # ======================================================
 
     def shoot(self):
@@ -1089,7 +1191,16 @@ class GameLoop:
         self.bullets.add(bullet)
         self.all_sprites.add(bullet)
 
-        self.soldier.start_shoot_cooldown(weapon["fire_delay"])
+        # Play sound for the selected weapon.
+        if audio:
+
+            audio.play_weapon_sound(
+                weapon["name"]
+            )
+
+        self.soldier.start_shoot_cooldown(
+            weapon["fire_delay"]
+        )
 
     # ======================================================
     #                     ENEMY SHOOTING
@@ -1172,11 +1283,13 @@ class GameLoop:
 
         movement = pygame.Vector2(dx, dy)
 
-        # Normalize diagonal movement
         if movement.length_squared() > 0:
 
             if movement.length() > SOLDIER_SPEED * dt:
-                movement.scale_to_length(SOLDIER_SPEED * dt)
+
+                movement.scale_to_length(
+                    SOLDIER_SPEED * dt
+                )
 
         move_with_obstacles(
             self.soldier,
@@ -1193,16 +1306,13 @@ class GameLoop:
 
         for bullet in list(self.bullets):
 
-            # Obstacle collision
             if pygame.sprite.spritecollideany(
-                bullet,
-                self.obstacles
+                bullet, self.obstacles
             ):
 
                 bullet.kill()
                 continue
 
-            # Enemy collision
             hit_enemies = pygame.sprite.spritecollide(
                 bullet,
                 self.enemies,
@@ -1217,14 +1327,13 @@ class GameLoop:
 
                 bullet.kill()
 
+                # Play hit sound.
                 if audio:
                     audio.play_gun_hit()
 
-                # Destroy enemy
                 if enemy.health <= 0:
                     enemy.kill()
 
-        # Check whether all enemies are eliminated
         if len(self.enemies) == 0:
 
             self.game_state = "level_complete"
@@ -1237,19 +1346,17 @@ class GameLoop:
 
         for bullet in list(self.enemy_bullets):
 
-            # Obstacle collision
             if pygame.sprite.spritecollideany(
-                bullet,
-                self.obstacles
+                bullet, self.obstacles
             ):
 
                 bullet.kill()
                 continue
 
-            # Soldier collision
-            if bullet.rect.colliderect(self.soldier.rect):
+            if bullet.rect.colliderect(
+                self.soldier.rect
+            ):
 
-                # Shield blocks enemy bullets
                 if self.soldier.shield_active:
 
                     bullet.kill()
@@ -1281,9 +1388,10 @@ class GameLoop:
 
         for enemy in self.enemies:
 
-            if self.soldier.rect.colliderect(enemy.rect):
+            if self.soldier.rect.colliderect(
+                enemy.rect
+            ):
 
-                # Shield blocks enemy body damage
                 if self.soldier.shield_active:
                     continue
 
@@ -1337,11 +1445,11 @@ class GameLoop:
             )
 
     # ======================================================
-    #                     WEAPON HUD
+    #                       WEAPON HUD
     # ======================================================
 
     def draw_weapon_hud(self):
-        """Draw the dark panel behind the weapon overlay text."""
+
         pygame.draw.rect(
             self.screen,
             (25, 25, 25),
@@ -1349,31 +1457,21 @@ class GameLoop:
             border_radius=8
         )
 
-    def draw_level_hud(self):
-        # Level and enemy text are drawn by overlay_sprites.
-        pass
-
-    def draw_center_message(self, title, subtitle, color):
+    def draw_center_message(
+        self, title, subtitle, color
+    ):
 
         overlay = pygame.Surface(
             (SCREEN_WIDTH, SCREEN_HEIGHT),
             pygame.SRCALPHA
         )
 
-        overlay.fill(
-            (0, 0, 0, 180)
-        )
+        overlay.fill((0, 0, 0, 180))
 
-        self.screen.blit(
-            overlay,
-            (0, 0)
-        )
+        self.screen.blit(overlay, (0, 0))
 
-        # Main title
         title_text = self.title_font.render(
-            title,
-            True,
-            color
+            title, True, color
         )
 
         self.screen.blit(
@@ -1386,11 +1484,8 @@ class GameLoop:
             )
         )
 
-        # Subtitle
         subtitle_text = self.game_font.render(
-            subtitle,
-            True,
-            (255, 255, 255)
+            subtitle, True, (255, 255, 255)
         )
 
         self.screen.blit(
@@ -1404,7 +1499,7 @@ class GameLoop:
         )
 
     # ======================================================
-    #                  SHIELD UNLOCK SCREEN
+    #                   SHIELD UNLOCK SCREEN
     # ======================================================
 
     def draw_shield_unlock(self):
@@ -1416,10 +1511,7 @@ class GameLoop:
 
         overlay.fill((0, 0, 0, 210))
 
-        self.screen.blit(
-            overlay,
-            (0, 0)
-        )
+        self.screen.blit(overlay, (0, 0))
 
         shield_center = (
             SCREEN_WIDTH // 2,
@@ -1442,9 +1534,7 @@ class GameLoop:
         )
 
         shield_text = self.title_font.render(
-            "S",
-            True,
-            (255, 255, 255)
+            "S", True, (255, 255, 255)
         )
 
         self.screen.blit(
@@ -1463,10 +1553,7 @@ class GameLoop:
         self.screen.blit(
             title,
             title.get_rect(
-                center=(
-                    SCREEN_WIDTH // 2,
-                    320
-                )
+                center=(SCREEN_WIDTH // 2, 320)
             )
         )
 
@@ -1479,10 +1566,7 @@ class GameLoop:
         self.screen.blit(
             description,
             description.get_rect(
-                center=(
-                    SCREEN_WIDTH // 2,
-                    400
-                )
+                center=(SCREEN_WIDTH // 2, 400)
             )
         )
 
@@ -1495,10 +1579,7 @@ class GameLoop:
         self.screen.blit(
             ability,
             ability.get_rect(
-                center=(
-                    SCREEN_WIDTH // 2,
-                    465
-                )
+                center=(SCREEN_WIDTH // 2, 465)
             )
         )
 
@@ -1511,10 +1592,7 @@ class GameLoop:
         self.screen.blit(
             continue_text,
             continue_text.get_rect(
-                center=(
-                    SCREEN_WIDTH // 2,
-                    540
-                )
+                center=(SCREEN_WIDTH // 2, 540)
             )
         )
 
@@ -1524,31 +1602,25 @@ class GameLoop:
 
     def render(self):
 
-        # Background
         self.screen.blit(
             self.background.image,
             (0, 0)
         )
 
-        # Sprites
-        self.all_sprites.draw(
-            self.screen
-        )
+        self.all_sprites.draw(self.screen)
 
-        # Draw shield above soldier
         self.soldier.draw_shield(self.screen)
 
-        # Enemy health bars
         self.draw_enemy_health()
 
-        # Player health bar and overlay HUD sprites.
         self.health_bar.draw(self.screen)
 
         self.draw_weapon_hud()
+
         self.update_hud_overlays()
+
         self.overlay_sprites.draw(self.screen)
 
-        # Level completed
         if self.game_state == "level_complete":
 
             if self.current_level < TOTAL_LEVELS:
@@ -1567,12 +1639,10 @@ class GameLoop:
                     (50, 230, 100)
                 )
 
-        # Shield unlocked notification
         elif self.game_state == "shield_unlocked":
 
             self.draw_shield_unlock()
 
-        # Victory
         elif self.game_state == "won":
 
             self.draw_center_message(
@@ -1581,7 +1651,6 @@ class GameLoop:
                 (255, 220, 50)
             )
 
-        # Game over
         elif self.game_state == "game_over":
 
             if self.game_over_reason == "time_up":
@@ -1627,7 +1696,6 @@ class GameLoop:
 
                 if event.type == pygame.KEYDOWN:
 
-                    # Weapon switching
                     if (
                         event.key == pygame.K_f
                         and self.game_state == "playing"
@@ -1635,7 +1703,6 @@ class GameLoop:
 
                         self.switch_weapon()
 
-                    # Next level
                     if (
                         event.key == pygame.K_RETURN
                         and self.game_state == "level_complete"
@@ -1643,7 +1710,6 @@ class GameLoop:
 
                         self.next_level()
 
-                    # Start Level 3 after shield unlock
                     elif (
                         event.key == pygame.K_RETURN
                         and self.game_state == "shield_unlocked"
@@ -1651,7 +1717,6 @@ class GameLoop:
 
                         self.start_level()
 
-                    # Finish after final level
                     elif (
                         event.key == pygame.K_RETURN
                         and self.game_state == "won"
@@ -1665,10 +1730,7 @@ class GameLoop:
 
             if self.game_state == "playing":
 
-                # ------------------------------------------
-                # TIMER UPDATE
-                # ------------------------------------------
-
+                # Timer
                 if self.level_time_remaining is not None:
 
                     self.level_time_remaining -= dt
@@ -1678,13 +1740,10 @@ class GameLoop:
                         self.level_time_remaining = 0
 
                         self.game_state = "game_over"
-
                         self.game_over_reason = "time_up"
 
-                # Continue gameplay only if time has not expired
                 if self.game_state == "playing":
 
-                    # Update the player's weapon cooldown.
                     self.soldier.update_cooldown(dt)
 
                     # Player aiming
@@ -1699,35 +1758,45 @@ class GameLoop:
                             math.atan2(dy, dx)
                         )
 
-                    # Player movement
+                    # Movement
                     keys = pygame.key.get_pressed()
 
                     self.move(keys, dt)
 
-                    # Rotate soldier
+                    # Rotation
                     self.soldier.rotate()
 
-                    # Player shooting and shield
                     mouse_buttons = pygame.mouse.get_pressed()
 
                     # Left click: Shoot
                     if mouse_buttons[0]:
+
                         self.shoot()
 
-                    # Right click: Activate shield.
-                    # Play the sound only once when the shield turns on.
+                    # Right click: Shield
                     shield_pressed = mouse_buttons[2]
+
                     shield_should_be_active = (
-                        shield_pressed and self.soldier.shield_unlocked
+                        shield_pressed
+                        and self.soldier.shield_unlocked
                     )
 
-                    self.soldier.activate_shield(shield_pressed)
+                    self.soldier.activate_shield(
+                        shield_pressed
+                    )
 
-                    if shield_should_be_active and not self.previous_shield_state:
+                    # Play shield sound only once on activation.
+                    if (
+                        shield_should_be_active
+                        and not self.previous_shield_state
+                    ):
+
                         if audio:
                             audio.play_shield()
 
-                    self.previous_shield_state = shield_should_be_active
+                    self.previous_shield_state = (
+                        shield_should_be_active
+                    )
 
                     # Enemy movement
                     self.enemies.update(
@@ -1740,13 +1809,11 @@ class GameLoop:
 
                     # Bullet movement
                     self.bullets.update(dt)
-
                     self.enemy_bullets.update(dt)
 
-                    # Player bullet collisions
+                    # Player bullet collision
                     self.check_bullet_collision()
 
-                    # Continue only if the game is still playing
                     if self.game_state == "playing":
 
                         self.check_enemy_bullet_collision()
@@ -1760,6 +1827,10 @@ class GameLoop:
             # ==============================================
 
             self.render()
+
+        # Stop background music when leaving the game.
+        if audio:
+            audio.stop_background_music()
 
 
 # ==========================================================
