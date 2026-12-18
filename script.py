@@ -1639,54 +1639,6 @@ class GameLoop:
 
         self.overlay_sprites.draw(self.screen)
 
-        if self.game_state == "level_complete":
-
-            if self.current_level < TOTAL_LEVELS:
-
-                self.draw_center_message(
-                    f"LEVEL {self.current_level} COMPLETED!",
-                    "Press ENTER for next level",
-                    (50, 230, 100)
-                )
-
-            else:
-
-                self.draw_center_message(
-                    "FINAL LEVEL COMPLETED!",
-                    "Press ENTER to finish",
-                    (50, 230, 100)
-                )
-
-        elif self.game_state == "shield_unlocked":
-
-            self.draw_shield_unlock()
-
-        elif self.game_state == "won":
-
-            self.draw_center_message(
-                "YOU WIN!",
-                "All levels completed!",
-                (255, 220, 50)
-            )
-
-        elif self.game_state == "game_over":
-
-            if self.game_over_reason == "time_up":
-
-                self.draw_center_message(
-                    "TIME'S UP!",
-                    "You failed to eliminate all enemies!",
-                    (255, 70, 70)
-                )
-
-            else:
-
-                self.draw_center_message(
-                    "GAME OVER",
-                    "You were eliminated!",
-                    (255, 50, 50)
-                )
-
         pygame.display.flip()
 
     # ======================================================
@@ -1748,7 +1700,7 @@ class GameLoop:
 
             if self.game_state == "playing":
 
-                # Timer
+                # Timergame_over
                 if self.level_time_remaining is not None:
 
                     self.level_time_remaining -= dt
@@ -1840,6 +1792,55 @@ class GameLoop:
                     if self.game_state == "playing":
 
                         self.check_collision(dt)
+
+
+            if self.game_state == "level_complete":
+            
+                        if self.current_level < TOTAL_LEVELS:
+            
+                            self.draw_center_message(
+                                f"LEVEL {self.current_level} COMPLETED!",
+                                "Press ENTER for next level",
+                                (50, 230, 100)
+                            )
+            
+                        else:
+            
+                            self.draw_center_message(
+                                "FINAL LEVEL COMPLETED!",
+                                "Press ENTER to finish",
+                                (50, 230, 100)
+                            )
+            
+            elif self.game_state == "shield_unlocked":
+            
+                self.draw_shield_unlock()
+            
+            elif self.game_state == "won":
+            
+                    self.draw_center_message(
+                        "YOU WIN!",
+                        "All levels completed!",
+                        (255, 220, 50)
+                    )
+         
+            def game_over(self):
+                self.game_state == "game_over"
+                if self.game_over_reason == "time_up":
+            
+                    self.draw_center_message(
+                                "TIME'S UP!",
+                                "You failed to eliminate all enemies!",
+                                (255, 70, 70)
+                            )
+            
+                else:
+            
+                            self.draw_center_message(
+                                "GAME OVER",
+                                "You were eliminated!",
+                                (255, 50, 50)
+                            )
 
             # ==============================================
             # RENDER
